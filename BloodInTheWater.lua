@@ -474,7 +474,7 @@ function Addon:OnInitialize()
   -- Initialize persistent database
   self.db = LibStub("AceDB-3.0"):New("BloodInTheWaterDB", Defaults, true)
 
-  -- The Profiles tab (AceDBOptions) only swaps/copies/resets the saved data
+  -- The Profiles tab only swaps/copies/resets the saved data
   -- underneath db.profile — nothing repaints the live frames or the open
   -- config dialog by itself, so re-apply everything on every profile change.
   self.db.RegisterCallback(self, "OnProfileChanged", "OnProfileRefresh")
@@ -497,7 +497,8 @@ function Addon:OnInitialize()
   -- Create the energy bar.
   self:CreateEnergyBar()
 
-  -- Register the configuration dialog
+  -- Register the Settings > AddOns entry (the options window itself is built
+  -- on first open, see Options.lua)
   self:SetupOptions()
 
   -- Register slash command /bitw
@@ -512,11 +513,11 @@ function Addon:OnInitialize()
 end
 
 -- Re-applies the (new) active profile to every live frame and refreshes the
--- open config dialog. Fired by AceDB on profile switch/copy/reset.
+-- open options window. Fired by AceDB on profile switch/copy/reset.
 function Addon:OnProfileRefresh()
   self:UpdateBar()
   self:RefreshComboPoints()
-  LibStub("AceConfigRegistry-3.0"):NotifyChange("BloodInTheWater")
+  self:RefreshOptions()
 end
 
 -- AceDB fires this right before PLAYER_LOGOUT strips the profile defaults.
@@ -2654,7 +2655,8 @@ local function ReportApis()
     {"C_Texture.GetAtlasInfo", C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil},
     {"BackdropTemplate mixin (SetBackdrop)", BackdropTemplateMixin ~= nil},
     {"LibSharedMedia-3.0", LSM ~= nil},
-    {"AceConfigDialog-3.0", LibStub("AceConfigDialog-3.0", true) ~= nil},
+    {"ColorPickerFrame:SetupColorPickerAndShow", ColorPickerFrame ~= nil and ColorPickerFrame.SetupColorPickerAndShow ~= nil},
+    {"Settings.RegisterCanvasLayoutCategory", Settings ~= nil and Settings.RegisterCanvasLayoutCategory ~= nil},
   }
   for _, c in ipairs(checks) do
     DbgCheck(c[1], c[2] and true or false)

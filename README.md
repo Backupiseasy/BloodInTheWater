@@ -20,7 +20,7 @@ A Feral Druid addon for Cat Form. It adds its own energy bar, combo points, time
 
 ## Configuration
 
-Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the configuration dialog.
+Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the options window. It can also be opened from Settings > AddOns > Blood in the Water.
 
 - **Energy Bar tab** — e.g. bar size, position, and texture
 - **Combo Points tab** — e.g. text position, font size, and colors
@@ -29,7 +29,7 @@ Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu
 - **Proccs tab** — e.g. icon positions and countdown color
 - **Cooldowns tab** — e.g. fill bar color and texture, icon/bar visibility, position and spacing
 - **Profiles tab** — manage your profiles
-- **Enable / Disable Config Mode** button (top of the dialog) — preview everything at once for positioning
+- **Enable / Disable Config Mode** button (bottom right of the window) — preview everything at once for positioning
 
 ## Known limitations
 

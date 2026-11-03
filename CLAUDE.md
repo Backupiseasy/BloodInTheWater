@@ -12,9 +12,10 @@ No build system, no tests, no lint config. Validation is entirely in-game
 
 ## Files
 
-- `BloodInTheWater.toc` — metadata, load order (`Libs\embeds.xml`, then `BloodInTheWater.lua`, then `Options.lua`)
+- `BloodInTheWater.toc` — metadata, load order (`Libs\embeds.xml`, then `UI\Widgets.lua`, then `BloodInTheWater.lua`, then `Options.lua`)
+- `UI/Widgets.lua` — internal UI library for the options window (see "Options window" below)
 - `BloodInTheWater.lua` — addon logic: lifecycle, frame creation, aura rows, events
-- `Options.lua` — AceConfig options table (`Addon:SetupOptions()`, `Addon:OpenConfig()`)
+- `Options.lua` — the options window built with `UI/Widgets.lua` (`Addon:SetupOptions()`, `Addon:OpenConfig()`, `Addon:RefreshOptions()`)
 - `Libs/embeds.xml` — include list for the embedded libraries (see Framework); the libs themselves are not checked in
 - `Media/` — bundled font (`Cabin.ttf`), statusbar texture (`Smooth.tga`), energy bar border (`PlainBorder.tga`), addon icon (`bitw_logo.png`)
 - `.pkgmeta` — packager config (BigWigsMods/packager, used by `.github/workflows/`); fetches the `Libs/` externals, excludes `CLAUDE.md`/`README.md` from release zips
@@ -24,14 +25,16 @@ Options.lua is a separate Lua chunk — it has no access to BloodInTheWater.lua'
 `local`s. It re-fetches the addon via `LibStub("AceAddon-3.0"):GetAddon(...)`
 and re-declares `LSM`. Anything BloodInTheWater.lua needs Options.lua to read
 or call must be a field/method on `Addon` (e.g. `Addon.previewModeActive`,
-`Addon:RefreshComboPoints()`), never a bare `local`.
+`Addon:RefreshComboPoints()`), never a bare `local`. The one exception is the
+UI library: `UI/Widgets.lua` puts it on the addon's private namespace table
+(`local _, ns = ...; ns.UI`), which Options.lua reads the same way.
 
 ## Framework
 
-Ace3 (`AceAddon-3.0`, `AceEvent-3.0`, `AceConsole-3.0`, `AceDB-3.0`,
-`AceConfig-3.0`, `AceConfigDialog-3.0`, `AceDBOptions-3.0`, `AceGUI-3.0`) and
+Ace3 (`AceAddon-3.0`, `AceEvent-3.0`, `AceConsole-3.0`, `AceDB-3.0`) and
 `LibSharedMedia-3.0`, plus their dependencies `LibStub` and `CallbackHandler-1.0`, are **embedded** via `Libs/embeds.xml` (loaded first in
-the `.toc`). No `RequiredDeps`/`OptionalDeps` — a missing standalone Ace3
+the `.toc`). The options UI no longer uses Ace3 (`AceConfig-3.0`, `AceConfigDialog-3.0`, `AceDBOptions-3.0`,
+`AceGUI-3.0` were dropped) — see "Options window". No `RequiredDeps`/`OptionalDeps` — a missing standalone Ace3
 addon once disabled BitW in-game. `LibSharedMedia-3.0` is still accessed with
 `LibStub("LibSharedMedia-3.0", true)` and guarded with `if LSM`.
 
@@ -137,13 +140,15 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
 - Options tabs (hidden rows: Moonfire, Predatory Swiftness, stack text, overflow buffer, Incarnation text) —
   confirmed in-game.
 - The Pandemic glow never triggers under Vanilla rules — confirmed in-game (Rake/Rip run their full duration,
-  glow never shows). Its 3 Options widgets (`pandemicLabel`/`pandemicColor`/`pandemicStyle`, Debuffs tab) are
-  now `hidden = function() return Addon.IS_FOREVER end` — the underlying `CreatePandemicGlow`/
+  glow never shows). Its Options row (label, color, style; Debuffs tab) is
+  hidden with `function() return Addon.IS_FOREVER end` — the underlying `CreatePandemicGlow`/
   `AddPandemicRegion` machinery is left in place (harmless, Blizzard's own Shown-state gate just never fires),
   only the now-pointless config UI is hidden.
 
 **Still unverified in-game**:
 
+- The whole options window (`UI/Widgets.lua`, the rewritten `Options.lua`) on both clients — only checked
+  outside the game (syntax, luacheck, a mocked smoke test building every tab and firing every control).
 - The Retail code paths after the spell-table refactor (`SPELL_SETS.RETAIL`, list-based `includeSpellIDs`) —
   no Retail regression test done yet.
 
@@ -152,22 +157,75 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
 1. **Energy Bar** — Appearance (texture/color, border texture/color/thickness/inset, background color, font size), Layout (size/position)
 2. **Combo Points** — Appearance (per-count colors, font sizes), Layout (position, overflow buffer — hidden on Forever)
 3. **Icons** — shared icon size/typeface/countdown-font-size across all rows
-4. **Debuffs** — Rake/Rip/Moonfire/Faerie Fire (Moonfire hidden on Forever, Faerie Fire hidden on Retail) row layout Label (half width) | Show (half width) | X | Y — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty spacer in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; offsets greyed out while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
+4. **Debuffs** — Rake/Rip/Moonfire/Faerie Fire (Moonfire hidden on Forever, Faerie Fire hidden on Retail) row layout Label | Show | X | Y (one grid column each) — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty `Label` in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; `UI.Form` has no `disabled`, so the offsets stay editable while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
 5. **Proccs** — Clearcasting/Predatory Swiftness position, countdown color, Proc Animation toggle (12.1.5+ `AddAuraShownAnimation`), stack-count text position (Predatory Swiftness and stack text hidden on Forever)
-6. **Cooldowns** — tracked-spells info text; Appearance (show icon, show bar, countdown color, per-spell bar colors, bar texture, border texture/color/thickness/inset, background color); Layout (column position, row spacing, bar width/height/gap, icon-on-right) (Tiger's Fury, Berserk/Incarnation sharing one slot since the talents are mutually exclusive; whole tab hidden on Forever, which tracks no cooldowns)
-7. **Profiles** — `AceDBOptions-3.0`'s stock tab (switch/copy/reset). `AceDB:New(..., true)` → every
+6. **Cooldowns** — tracked-spells info text; Appearance (show icon, show bar, countdown color, per-spell bar colors, bar texture, border texture/color/thickness/inset, background color); Layout (column position, row spacing, bar width/height/gap, icon-on-right) (Tiger's Fury, Berserk/Incarnation sharing one slot since the talents are mutually exclusive; the tab isn't created at all on Forever, which tracks no cooldowns)
+7. **Profiles** — own tab on AceDB's API: switch (`db:SetProfile`), create (an unknown name in
+   `SetProfile`), copy from / delete / reset (each behind a confirm popup). `AceDB:New(..., true)` → every
    character starts on the shared `"Default"` profile; all profiles are available to all characters.
+   `DeleteProfile` fires no refresh callback, so that tab calls `Addon:RefreshOptions()` itself.
 
-Plus a Config Mode execute button at the top (order 0); its label switches between "Enable Config Mode"
-and "Disable Config Mode".
+Plus a Config Mode button in the bottom button bar (bottom right; the header holds the tabs); its label switches
+between "Enable Config Mode" and "Disable Config Mode" (refreshed through `win.onRefresh`).
 
-When adding a row of options that needs a guaranteed line break, use
-`GetSpacerEntry(order)` (invisible `width="full"` filler) as the last widget
-in that row — don't rely on widths summing to exactly "full" on their own,
-that's been unreliable in practice. For a labeled item (a name + X/Y offsets,
-etc.) that must render as its own line, put it in its own nested
-`inline = true` sub-group instead — group boundaries always start a fresh
-line, which is more robust than width arithmetic.
+## Options window
+
+`UI/Widgets.lua` is an internal UI library written for this addon from Blizzard's own UI elements only —
+templates, mixins, atlases, Blizzard textures; no art of its own and no other addon's assets/code (an earlier
+attempt adapted OneForAll's GPL widgets and art; that must not come back — BitW is "All Rights Reserved").
+Plain addon-owned frames only — no secure templates, so the window can't become protected in combat.
+
+Every template used was checked in the local `wow-ui-source` copies (Retail live 12.1.5.70688, Forever
+1.60.1.70707, `C:\Users\Ich\Documents\WoW\ThreatPlates\Libraries`). Forever loads the **Mainline** variants
+(`[Family]` = Mainline: its `Blizzard_SharedXML` has only `Mainline/` + `Camelot/` overrides), so the files are
+the same on both clients unless noted:
+
+| Element | Template / API | Defined in (both clients) |
+| --- | --- | --- |
+| Window | `ButtonFrameTemplate`, `ButtonFrameTemplate_HideButtonBar`, `SetTitle`, `SetPortraitToAsset` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml/.lua`, `PortraitFrame.lua` |
+| Tabs | `PanelTopTabButtonTemplate` (inherits `PanelTabButtonTemplate`; anchored like `Blizzard_Wardrobe.xml`), `PanelTemplates_SetNumTabs`/`SetTab` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml/.lua` |
+| Scrolling | `ScrollFrameTemplate` (creates a `MinimalScrollBar`, wires the wheel via `ScrollUtil`) | `Blizzard_SharedXML/SecureUIPanelTemplates.xml/.lua`, `Mainline/ScrollDefine.lua` |
+| Slider | `MinimalSliderWithSteppersTemplate` (`Init`, `RegisterCallback(...Event.OnValueChanged)`) | `Blizzard_SharedXML/Shared/Slider/MinimalSlider.xml/.lua` |
+| Drop-down | `WowStyle1DropdownTemplate` (`DropdownButton`), `SetupMenu`, `CreateRadio`, `SetScrollMode`, `AddInitializer`, `SetDefaultText` | `Blizzard_Menu/Mainline/MenuTemplates.xml`, `DropdownButton.lua`, `Menu.lua`, `MenuTemplates.lua` |
+| Checkbox | `UICheckButtonArtTemplate` + own label | `Blizzard_SharedXML/Shared/Button/CheckButtonTemplates.xml` |
+| Buttons | `UIPanelButtonTemplate` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml` |
+| Text/value input | `InputBoxTemplate` | `Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.xml` |
+| Color | `ColorSwatchTemplate`, `ColorPickerFrame:SetupColorPickerAndShow` | `Blizzard_SharedXMLBase/ColorSwatch.xml/.lua`, `Blizzard_ColorPickerFrame/Mainline/ColorPickerFrame.lua` |
+| Confirm dialog | `DialogBorderTemplate` (NineSlice layout `Dialog`) | `Blizzard_SharedXML/Shared/Dialog/DialogTemplates.xml`, `Mainline/NineSliceLayouts.lua` |
+| Section divider | atlas `Options_HorizontalDivider` (used by `Blizzard_AddOnList/AddonList.xml`) | — |
+| Settings page | `Settings.RegisterCanvasLayoutCategory`/`RegisterAddOnCategory` | `Blizzard_Settings_Shared/Blizzard_Settings.lua` |
+
+Choices and their reasons:
+
+- `UICheckButtonArtTemplate` instead of `UICheckButtonTemplate`: the latter's label is `name="$parentText"`,
+  which leaks one global per checkbox. `ButtonFrameTemplate` does the same for `Bg`, `CloseButton`, `Inset`,
+  `Portrait`, `TitleText` — unavoidable, but they all hang off the window's own name
+  (`BloodInTheWaterOptionsBg`, ...). An unnamed `ButtonFrameTemplate` would likely be worse: `$parent` is
+  understood to fall back to the first named ancestor (`UIParentBg`, ...) — not verified in-game.
+- Own confirm dialog instead of `StaticPopupDialogs`: StaticPopup's frames are shared with Blizzard's own
+  popups and an addon-defined popup taints them; this addon keeps everything it shows addon-owned.
+- `DropdownButtonMixin:OnLoad_Intrinsic` already calls `EnableMouseWheel(false)` (its wheel handler would
+  rotate the selection), and `MinimalSlider` has no wheel script — so the wheel always scrolls the page.
+- The window portrait is the Cat Form spell icon (`C_Spell.GetSpellTexture(768)`), not the addon logo.
+- Forever-only differences in these files are gamepad/focus additions (`FocusFramesInterfaceMixin`,
+  `SmartNavigation`) — the window's `OnShow`/`OnHide` are therefore hooked, never replaced.
+
+- `UI.Window` — `ButtonFrameTemplate`, movable by the title bar, strata `HIGH` (Blizzard's `ColorPickerFrame` is
+  `DIALOG` and must open on top), tabs sit on top in the header (right of the portrait), version line and Config Mode button in the bottom button bar (`ButtonFrameTemplate_ShowButtonBar`). Its frame is the addon's only named frame
+  (`BloodInTheWaterOptions`): `UISpecialFrames` needs the name so Escape closes it (and the confirm dialog with
+  it). Tabs build their page on first open; the window reopens on the last tab.
+- `UI.Form` — the AceConfig replacement: `Section(title)` and `Row({controls}, hidden)` on a 4-column grid
+  (`span` = columns). Controls: `Range` (slider + value box; type a value and Enter), `Select` (drop-down,
+  sorted, optional LSM preview), `Color` (opens `ColorPickerFrame:SetupColorPickerAndShow`), `Toggle`,
+  `Label`, `Text`, `Button`, `Input`. Specs keep AceConfig's shape: `name`, `desc` (tooltip), `get`, `set`,
+  `hidden`, `min`/`max`/`step`/`isPercent`, `hasAlpha`, `values`.
+- Rows always line up on one "control line"; a row or a single control with `hidden()` closes the gap.
+  `Form:Refresh()` re-reads every `get()` and re-runs `hidden()` — on tab show and on `Addon:RefreshOptions()`.
+- Sliders deliberately take no mouse wheel: the pages scroll, and the wheel must scroll the page.
+- `Options.lua` helpers: `Value(key, after, spec)` / `Color(tbl, after, spec)` bind a spec to `db.profile`,
+  `Offset(list, i, axis, ...)` binds an icon slot's X/Y, `MediaSelect(kind, key, after, spec)` an LSM list.
+- Settings > AddOns gets a small canvas page (`Settings.RegisterCanvasLayoutCategory`) with an "Open Options"
+  button — the options themselves live only in the window. `/bitw` toggles the window.
 
 ## Combat gating
 
@@ -231,7 +289,7 @@ every 0.5s) was removed as unproven. Background, in case display problems
 Registered in `Addon:OnInitialize()`:
 
 - AceDB `OnProfileChanged`/`OnProfileCopied`/`OnProfileReset` → `Addon:OnProfileRefresh()`
-  (`UpdateBar()` + combo-point refresh + `AceConfigRegistry-3.0:NotifyChange`).
+  (`UpdateBar()` + combo-point refresh + `Addon:RefreshOptions()` for the open options window).
   The Profiles tab only swaps the data, nothing repaints without this.
 - AceDB `OnDatabaseShutdown` → `Addon:OnDatabaseShutdown()`. `PLAYER_LOGOUT` (also
   `/reload`) makes AceDB strip the defaults from `db.profile`; the handler
@@ -302,7 +360,7 @@ Registered in `Addon:OnInitialize()`:
   visuals usually belongs on both — they're commented to cross-reference each
   other for this reason. Check both before considering a visual fix done.
 - When modifying the database schema: update `Defaults` in `BloodInTheWater.lua`
-  **and** the matching option in `Options.lua`'s `Addon:SetupOptions()`.
+  **and** the matching control in `Options.lua`'s `Build*Tab` functions.
 
 ## Changelog Workflow
 
