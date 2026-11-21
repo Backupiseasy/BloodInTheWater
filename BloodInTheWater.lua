@@ -60,6 +60,9 @@ local Defaults = {
       {x = 0,    y = 38},
     },
     debuffNormalColor = {1, 1, 1, 1}, -- countdown text color
+    -- per-slot Show toggle (Options: Debuffs tab), see IsDebuffSlotShown. Only
+    -- slots 3/4 (Moonfire, Faerie Fire) have a toggle; Rake/Rip are always shown.
+    debuffEnabled = {true, true, true, true},
     -- Combo point overflow buffer (Überquellende Macht) — spell ID is
     -- hardcoded (CP_BUFFER_SPELL_ID), not user-configured.
     cpBufferPosX     = 20,    -- X offset from Bar center (px)
@@ -219,6 +222,15 @@ function Addon:IsSlotUsed(row, index)
     or COOLDOWN_BUFF_SPELL_IDS
   local ids = list[index]
   return ids ~= nil and #ids > 0
+end
+
+-- A debuff slot is displayed if it exists on this client and the user hasn't
+-- turned it off (debuffEnabled[index]). Used by the real containers
+-- (UpdateDebuffContainerFilters) and the Config Mode preview
+-- (UpdatePreviewFrames) alike — keep both on this one check.
+function Addon:IsDebuffSlotShown(index)
+  if not self:IsSlotUsed("debuff", index) then return false end
+  return self.db.profile.debuffEnabled[index] ~= false
 end
 
 -- Lets Options.lua hide the overflow-buffer settings on clients without it.
@@ -1239,7 +1251,7 @@ function Addon:UpdateDebuffContainerFilters()
   for i = 1, NUM_DEBUFF_SLOTS do
     local container = Bar.debuffContainers[i]
     if container then
-      if showRow and self:IsSlotUsed("debuff", i) then
+      if showRow and self:IsDebuffSlotShown(i) then
         container:SetUnit("target")
         container:SetAuraGroupFilterString("main", "HARMFUL|PLAYER")
         container:SetAuraGroupCandidateFilters("main", { includeSpellIDs = DEBUFF_SPELL_SETS[i] })
@@ -1869,10 +1881,13 @@ function Addon:UpdatePreviewFrames()
 
   -- spellIDs = list of per-slot ID lists (see SPELL_SETS); the first ID of a
   -- slot supplies the icon art, later ones are just further ranks of it.
-  local function FeedRow(frames, spellIDs, stackCounts)
+  -- slotShown (optional) = per-slot user toggle; a slot it rejects is hidden
+  -- like an unused one.
+  local function FeedRow(frames, spellIDs, stackCounts, slotShown)
     for i, frame in ipairs(frames) do
       if show then
         local spellID = spellIDs[i] and spellIDs[i][1]
+        if slotShown and not slotShown(i) then spellID = nil end
         if spellID and spellID > 0 then
           frame.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
           if not frame.previewExpire or GetTime() >= frame.previewExpire then
@@ -1913,7 +1928,7 @@ function Addon:UpdatePreviewFrames()
     end
   end
 
-  FeedRow(Bar.previewDebuff, DEBUFF_SPELL_IDS)
+  FeedRow(Bar.previewDebuff, DEBUFF_SPELL_IDS, nil, function(i) return self:IsDebuffSlotShown(i) end)
   -- Clearcasting (slot 1) previews a 2-stack so the Stacks X/Y Offset
   -- option (Proccs tab) can be tuned without needing a real proc up. Not on
   -- Forever: its Clearcasting (Omen of Clarity) never stacks.

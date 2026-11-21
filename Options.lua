@@ -683,14 +683,19 @@ function Addon:SetupOptions()
                 inline = true,
                 order = 1,
                 args = {
+                  -- Row layout: Label (half) | Show (half) | X | Y. Rake/Rip are core to
+                  -- the rotation and always shown, so their Show column is an empty
+                  -- spacer that keeps the offsets aligned with the optional slots
+                  -- (Moonfire, Faerie Fire), see slot3Enabled/slot4Enabled.
                   slot1Label = {
                     name = "Rake:",
                     desc = "Offset relative to the energy bar's center (pixels)",
                     type = "description",
                     order = 1,
-                    width = 1,
+                    width = "half",
                     fontSize = "medium"
                   },
+                  slot1Spacer = { name = "", type = "description", order = 1.5, width = "half" },
                   slot1X = {
                     name = "X Offset", type = "range", min = -500, max = 500, step = 1, order = 2, width = 1,
                     get = function() return self.db.profile.debuffOffsets[1].x end,
@@ -714,9 +719,10 @@ function Addon:SetupOptions()
                     desc = "Offset relative to the energy bar's center (pixels)",
                     type = "description",
                     order = 1,
-                    width = 1,
+                    width = "half",
                     fontSize = "medium"
                   },
+                  slot2Spacer = { name = "", type = "description", order = 1.5, width = "half" },
                   slot2X = {
                     name = "X Offset", type = "range", min = -500, max = 500, step = 1, order = 2, width = 1,
                     get = function() return self.db.profile.debuffOffsets[2].x end,
@@ -742,16 +748,27 @@ function Addon:SetupOptions()
                     desc = "Offset relative to the energy bar's center (pixels)",
                     type = "description",
                     order = 1,
-                    width = 1,
+                    width = "half",
                     fontSize = "medium"
+                  },
+                  slot3Enabled = {
+                    name = "Show",
+                    desc = "Show the Moonfire debuff icon on the target.",
+                    type = "toggle",
+                    order = 1.5,
+                    width = "half",
+                    get = function() return self.db.profile.debuffEnabled[3] end,
+                    set = function(_, val) self.db.profile.debuffEnabled[3] = val; self:UpdateBar() end
                   },
                   slot3X = {
                     name = "X Offset", type = "range", min = -500, max = 500, step = 1, order = 2, width = 1,
+                    disabled = function() return not self.db.profile.debuffEnabled[3] end,
                     get = function() return self.db.profile.debuffOffsets[3].x end,
                     set = function(_, val) self.db.profile.debuffOffsets[3].x = val; self:UpdateBar() end
                   },
                   slot3Y = {
                     name = "Y Offset", type = "range", min = -500, max = 500, step = 1, order = 3, width = 1,
+                    disabled = function() return not self.db.profile.debuffEnabled[3] end,
                     get = function() return self.db.profile.debuffOffsets[3].y end,
                     set = function(_, val) self.db.profile.debuffOffsets[3].y = val; self:UpdateBar() end
                   }
@@ -770,16 +787,27 @@ function Addon:SetupOptions()
                     desc = "Offset relative to the energy bar's center (pixels)",
                     type = "description",
                     order = 1,
-                    width = 1,
+                    width = "half",
                     fontSize = "medium"
+                  },
+                  slot4Enabled = {
+                    name = "Show",
+                    desc = "Show the Faerie Fire debuff icon on the target.",
+                    type = "toggle",
+                    order = 1.5,
+                    width = "half",
+                    get = function() return self.db.profile.debuffEnabled[4] end,
+                    set = function(_, val) self.db.profile.debuffEnabled[4] = val; self:UpdateBar() end
                   },
                   slot4X = {
                     name = "X Offset", type = "range", min = -500, max = 500, step = 1, order = 2, width = 1,
+                    disabled = function() return not self.db.profile.debuffEnabled[4] end,
                     get = function() return self.db.profile.debuffOffsets[4].x end,
                     set = function(_, val) self.db.profile.debuffOffsets[4].x = val; self:UpdateBar() end
                   },
                   slot4Y = {
                     name = "Y Offset", type = "range", min = -500, max = 500, step = 1, order = 3, width = 1,
+                    disabled = function() return not self.db.profile.debuffEnabled[4] end,
                     get = function() return self.db.profile.debuffOffsets[4].y end,
                     set = function(_, val) self.db.profile.debuffOffsets[4].y = val; self:UpdateBar() end
                   }
