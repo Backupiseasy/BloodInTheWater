@@ -22,7 +22,14 @@ local Addon = LibStub("AceAddon-3.0"):GetAddon("BloodInTheWater")
 local LSM = LibStub("LibSharedMedia-3.0", true)
 
 local WINDOW_NAME = "BloodInTheWaterOptions"
-local CAT_FORM_SPELL_ID = 768 -- window portrait: the Cat Form spell icon
+-- Left of the window's title: the logo in several pixel sizes, from
+-- Media/bitw_logo.png (Lanczos, the red rim redrawn ~1.6 px wide). The window
+-- draws the one closest to 32 units pixel for pixel (UI\Widgets.lua, FitLogo):
+-- the 512 px original scaled down, or one copy scaled up, looks jagged.
+local LOGO = {
+  file = [[Interface\AddOns\BloodInTheWater\Media\bitw_logo_%d.png]],
+  sizes = { 32, 40, 48, 56, 64, 80, 96, 128 },
+}
 local OptionsWindow -- built on first open
 
 -- ── get/set helpers ─────────────────────────────────────────────────────────
@@ -126,7 +133,7 @@ local function BuildEnergyTab(parent, width)
       name = "Bar Color", desc = "Fill color and opacity of the energy bar", hasAlpha = true,
     })),
     f:Color(Color(ProfileColor("barBackgroundColor"), UpdateBar, {
-      name = "Bar Background Color", hasAlpha = true,
+      name = "Bar Background Color", hasAlpha = true, span = 2,
       desc = "Color and opacity of the bar's background panel, behind the fill and visible through the border",
     })),
   })
@@ -284,9 +291,9 @@ local function BuildDebuffsTab(parent, width)
 
   f:Section("Layout")
   local slotDesc = "Offset relative to the energy bar's center (pixels)"
-  -- Row layout: Label | Show | X | Y. Rake/Rip are core to the rotation and
+  -- Row layout: Show | Label | X | Y. Rake/Rip are core to the rotation and
   -- always shown, so their Show column is an empty label that keeps the
-  -- offsets aligned with the optional slots (Moonfire, Faerie Fire).
+  -- names and offsets aligned with the optional slots (Moonfire, Faerie Fire).
   local function ShowToggle(i, spellName)
     return f:Toggle({
       name = "Show",
@@ -299,28 +306,28 @@ local function BuildDebuffsTab(parent, width)
     })
   end
   f:Row({
-    f:Label({ text = "Rake:", desc = slotDesc }),
     f:Label({ text = "" }),
+    f:Label({ text = "Rake:", desc = slotDesc }),
     f:Range(Offset("debuffOffsets", 1, "x", -500, 500)),
     f:Range(Offset("debuffOffsets", 1, "y", -500, 500)),
   })
   f:Row({
-    f:Label({ text = "Rip:", desc = slotDesc }),
     f:Label({ text = "" }),
+    f:Label({ text = "Rip:", desc = slotDesc }),
     f:Range(Offset("debuffOffsets", 2, "x", -500, 500)),
     f:Range(Offset("debuffOffsets", 2, "y", -500, 500)),
   })
   -- Moonfire isn't tracked on WoW Forever (unused slot, see Addon:IsSlotUsed).
   f:Row({
-    f:Label({ text = "Moonfire:", desc = slotDesc }),
     ShowToggle(3, "Moonfire"),
+    f:Label({ text = "Moonfire:", desc = slotDesc }),
     f:Range(Offset("debuffOffsets", 3, "x", -500, 500)),
     f:Range(Offset("debuffOffsets", 3, "y", -500, 500)),
   }, function() return not Addon:IsSlotUsed("debuff", 3) end)
   -- Faerie Fire is only tracked on WoW Forever (unused slot on Retail, see Addon:IsSlotUsed).
   f:Row({
-    f:Label({ text = "Faerie Fire:", desc = slotDesc }),
     ShowToggle(4, "Faerie Fire"),
+    f:Label({ text = "Faerie Fire:", desc = slotDesc }),
     f:Range(Offset("debuffOffsets", 4, "x", -500, 500)),
     f:Range(Offset("debuffOffsets", 4, "y", -500, 500)),
   }, function() return not Addon:IsSlotUsed("debuff", 4) end)
@@ -417,7 +424,7 @@ local function BuildCooldownsTab(parent, width)
       name = "Bar Texture", desc = "Fill texture of each cooldown-buff bar (LibSharedMedia)",
     })),
     f:Color(Color(ProfileColor("cooldownBuffBarBackgroundColor"), ReapplyCooldownBars, {
-      name = "Bar Background Color", hasAlpha = true,
+      name = "Bar Background Color", hasAlpha = true, span = 2,
       desc = "Color and opacity of each fill bar's background panel, behind the fill",
     })),
   })
@@ -537,17 +544,17 @@ local function BuildProfilesTab(parent, width)
         UI.Confirm(("Delete the profile \"%s\"?"):format(name), function()
           db:DeleteProfile(name)
           Addon:RefreshOptions()
-        end, "Delete")
+        end, "Delete", true)
       end,
     }),
   })
   f:Row({
     f:Button({
-      name = "Reset Profile", width = 160,
+      name = "Reset Profile", width = 160, style = "Danger",
       desc = "Resets the current profile to the default settings.",
       func = function()
         UI.Confirm(("Reset the profile \"%s\" to the default settings?"):format(db:GetCurrentProfile()),
-          function() db:ResetProfile() end, "Reset")
+          function() db:ResetProfile() end, "Reset", true)
       end,
     }),
   })
@@ -571,14 +578,14 @@ local function CreateOptionsWindow()
     name = WINDOW_NAME,
     title = "Blood in the Water",
     subtitle = AddonVersion() .. "  ·  Feral Cat Form",
-    portrait = C_Spell.GetSpellTexture(CAT_FORM_SPELL_ID),
-    width = 800,
-    height = 620,
+    logo = LOGO,
+    width = 960,
+    height = 680,
   })
 
-  -- Config Mode toggle in the bottom button bar (the header holds the tabs)
-  local configMode = UI.Button(win.frame, "", 170, 22)
-  configMode:SetPoint("BOTTOMRIGHT", win.frame, "BOTTOMRIGHT", -6, 4)
+  -- Config Mode toggle in the footer, under the page
+  local configMode = UI.Button(win.footer, "", 170, 26, "Primary")
+  configMode:SetPoint("RIGHT", win.footer, "RIGHT", 0, 0)
   configMode:SetScript("OnClick", function()
     Addon:SetPreviewMode(not Addon.previewModeActive)
     win:Refresh()
@@ -588,48 +595,21 @@ local function CreateOptionsWindow()
     configMode:SetText(Addon.previewModeActive and "Disable Config Mode" or "Enable Config Mode")
   end
 
-  win:AddTab("energy", "Energy Bar", BuildEnergyTab)
-  win:AddTab("comboPoints", "Combo Points", BuildComboPointsTab)
-  win:AddTab("icons", "Icons", BuildIconsTab)
-  win:AddTab("debuffs", "Debuffs", BuildDebuffsTab)
-  win:AddTab("proccs", "Proccs", BuildProccsTab)
+  win:AddTab("energy", "Energy Bar", BuildEnergyTab, "The energy bar's look, size and position.")
+  win:AddTab("comboPoints", "Combo Points", BuildComboPointsTab, "Colors and placement of the combo point count.")
+  win:AddTab("icons", "Icons", BuildIconsTab, "Size and countdown font shared by every icon row.")
+  win:AddTab("debuffs", "Debuffs", BuildDebuffsTab, "Your bleeds and debuffs on the target.")
+  win:AddTab("proccs", "Proccs", BuildProccsTab, "Proc buffs on you, and their animation.")
   -- No cooldown is tracked on WoW Forever (Tiger's Fury and Berserk were removed there).
   if Addon:IsSlotUsed("cooldown", 1) then
-    win:AddTab("cooldowns", "Cooldowns", BuildCooldownsTab)
+    win:AddTab("cooldowns", "Cooldowns", BuildCooldownsTab, "Cooldown buffs shown as icons with a duration bar.")
   end
-  win:AddTab("profiles", "Profiles", BuildProfilesTab)
+  win:AddTab("profiles", "Profiles", BuildProfilesTab, "Profiles are shared by all your characters.")
   return win
 end
 
--- Entry in Blizzard's Settings > AddOns list: the options live in their own
--- window, so the page only explains that and opens it.
-local function RegisterSettingsCategory()
-  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then
-    return
-  end
-  local panel = CreateFrame("Frame")
-  local title = UI.NewFS(panel, "GameFontNormalHuge")
-  title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("Blood in the Water")
-  local text = UI.NewFS(panel, "GameFontHighlight")
-  text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
-  text:SetText("The options open in their own window — also with /bitw.")
-  local open = UI.Button(panel, "Open Options", 160, 26)
-  open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -14)
-  open:SetScript("OnClick", function()
-    if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-    Addon:OpenConfig()
-  end)
-  local category = Settings.RegisterCanvasLayoutCategory(panel, "Blood in the Water")
-  Settings.RegisterAddOnCategory(category)
-end
-
-function Addon:SetupOptions()
-  RegisterSettingsCategory()
-end
-
 -- Opens the configuration window, or closes it when it is already open
--- (slash command /bitw, Addon Compartment, Settings > AddOns).
+-- (slash command /bitw, Addon Compartment).
 function Addon:OpenConfig()
   OptionsWindow = OptionsWindow or CreateOptionsWindow()
   OptionsWindow:Toggle()

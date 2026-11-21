@@ -11,7 +11,9 @@
 ## Author: Backupzzz
 
 ## SavedVariables: BloodInTheWaterDB
-## IconTexture: Interface\AddOns\BloodInTheWater\Media\bitw_logo.png
+# The AddOn list draws the icon 20x20 units (20-56 px): a 40 px copy, so bilinear
+# filtering never shrinks it more than 2x (the 512 px original lost its rim that way).
+## IconTexture: Interface\AddOns\BloodInTheWater\Media\bitw_logo_40.png
 ## Category: Combat
 
 ## X-Curse-Project-ID: 1698812

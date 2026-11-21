@@ -497,10 +497,6 @@ function Addon:OnInitialize()
   -- Create the energy bar.
   self:CreateEnergyBar()
 
-  -- Register the Settings > AddOns entry (the options window itself is built
-  -- on first open, see Options.lua)
-  self:SetupOptions()
-
   -- Register slash command /bitw
   self:RegisterChatCommand("bitw", "OpenConfig")
   -- Addon Compartment entry, Druids only — hence registered here instead of
@@ -2436,7 +2432,9 @@ function Addon:RegisterAddonCompartment()
   end
   AddonCompartmentFrame:RegisterAddon({
     text = "Blood in the Water",
-    icon = "Interface\\AddOns\\BloodInTheWater\\Media\\bitw_logo.png",
+    -- drawn 16x16 units (16-45 px): a 32 px copy, so bilinear filtering never
+    -- shrinks it more than 2x (the 512 px original lost its rim that way)
+    icon = "Interface\\AddOns\\BloodInTheWater\\Media\\bitw_logo_32.png",
     notCheckable = true,
     func = function()
       if InCombatLockdown() then
@@ -2656,7 +2654,6 @@ local function ReportApis()
     {"BackdropTemplate mixin (SetBackdrop)", BackdropTemplateMixin ~= nil},
     {"LibSharedMedia-3.0", LSM ~= nil},
     {"ColorPickerFrame:SetupColorPickerAndShow", ColorPickerFrame ~= nil and ColorPickerFrame.SetupColorPickerAndShow ~= nil},
-    {"Settings.RegisterCanvasLayoutCategory", Settings ~= nil and Settings.RegisterCanvasLayoutCategory ~= nil},
   }
   for _, c in ipairs(checks) do
     DbgCheck(c[1], c[2] and true or false)

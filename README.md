@@ -20,16 +20,16 @@ A Feral Druid addon for Cat Form. It adds its own energy bar, combo points, time
 
 ## Configuration
 
-Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the options window. It can also be opened from Settings > AddOns > Blood in the Water.
+Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the options window. Its pages are listed in the sidebar:
 
-- **Energy Bar tab** — e.g. bar size, position, and texture
-- **Combo Points tab** — e.g. text position, font size, and colors
-- **Icons tab** — e.g. icon size and font shared by all icons
-- **Debuffs tab** — e.g. icon positions and the refresh glow
-- **Proccs tab** — e.g. icon positions and countdown color
-- **Cooldowns tab** — e.g. fill bar color and texture, icon/bar visibility, position and spacing
-- **Profiles tab** — manage your profiles
-- **Enable / Disable Config Mode** button (bottom right of the window) — preview everything at once for positioning
+- **Energy Bar** — e.g. bar size, position, and texture
+- **Combo Points** — e.g. text position, font size, and colors
+- **Icons** — e.g. icon size and font shared by all icons
+- **Debuffs** — e.g. icon positions and the refresh glow
+- **Proccs** — e.g. icon positions and countdown color
+- **Cooldowns** — e.g. fill bar color and texture, icon/bar visibility, position and spacing
+- **Profiles** — manage your profiles
+- **Enable / Disable Config Mode** button (bottom right, under each page) — preview everything at once for positioning
 
 ## Known limitations
 
@@ -43,6 +43,11 @@ Comments are disabled on the CurseForge project page. Please use GitHub instead:
 - [Issues](https://github.com/Backupiseasy/BloodInTheWater/issues) — bug reports and feature requests
 - [Discussions](https://github.com/Backupiseasy/BloodInTheWater/discussions) — questions, ideas, and general feedback
 
+## Credits
+
+- The look of the options window is inspired by the "Quiet" theme of [BetterBags](https://github.com/Cidan/BetterBags) by Cidan. No BetterBags code or art is included — thanks for the design.
+- Bundled: [Ace3](https://www.wowace.com/projects/ace3) (AceAddon, AceEvent, AceConsole, AceDB, CallbackHandler), [LibSharedMedia-3.0](https://www.wowace.com/projects/libsharedmedia-3-0), LibStub, and the [Cabin](https://github.com/impallari/Cabin) font by Pablo Impallari and Igino Marini.
+
 ## License
 
-All Rights Reserved.
+All Rights Reserved. The bundled third-party components keep their own licenses, listed in `THIRD_PARTY_LICENSES.txt` (Cabin: `Media/OFL.txt`).

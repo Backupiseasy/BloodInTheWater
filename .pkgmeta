@@ -20,5 +20,8 @@ ignore:
   # The packager auto-excludes anything starting with a dot, so those don't need to be listed here.
   - CLAUDE.md
   - README.md
+  # The 512 px master of the logo: never drawn in-game, only the source of the
+  # bitw_logo_<size>.png copies the TOC, the Addon Compartment and the options window use.
+  - Media/bitw_logo.png
   # Test files that ship inside the LibStub external — not needed at runtime.
   - Libs/LibStub/tests

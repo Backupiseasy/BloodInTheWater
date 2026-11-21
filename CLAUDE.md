@@ -15,10 +15,15 @@ No build system, no tests, no lint config. Validation is entirely in-game
 - `BloodInTheWater.toc` — metadata, load order (`Libs\embeds.xml`, then `UI\Widgets.lua`, then `BloodInTheWater.lua`, then `Options.lua`)
 - `UI/Widgets.lua` — internal UI library for the options window (see "Options window" below)
 - `BloodInTheWater.lua` — addon logic: lifecycle, frame creation, aura rows, events
-- `Options.lua` — the options window built with `UI/Widgets.lua` (`Addon:SetupOptions()`, `Addon:OpenConfig()`, `Addon:RefreshOptions()`)
+- `Options.lua` — the options window built with `UI/Widgets.lua` (`Addon:OpenConfig()`, `Addon:RefreshOptions()`)
 - `Libs/embeds.xml` — include list for the embedded libraries (see Framework); the libs themselves are not checked in
-- `Media/` — bundled font (`Cabin.ttf`), statusbar texture (`Smooth.tga`), energy bar border (`PlainBorder.tga`), addon icon (`bitw_logo.png`)
-- `.pkgmeta` — packager config (BigWigsMods/packager, used by `.github/workflows/`); fetches the `Libs/` externals, excludes `CLAUDE.md`/`README.md` from release zips
+- `Media/` — bundled font (`Cabin.ttf`), statusbar texture (`Smooth.tga`), energy bar border (`PlainBorder.tga`), addon logo: `bitw_logo.png` (512 px, the master, not drawn anywhere and left out of release zips by `.pkgmeta`) and its copies `bitw_logo_<32|40|48|56|64|80|96|128>.png` (Lanczos, red rim redrawn ~1.6 px). Every place draws a copy near its pixel size, because bilinear filtering that shrinks more than 2x drops texels and broke the rim (seen in-game): the TOC `IconTexture` uses 40 px (AddOn list, 20x20 units), the Addon Compartment uses 32 px (16x16 units), and the options window picks one pixel for pixel (see "Options window")
+- `.pkgmeta` — packager config (BigWigsMods/packager, used by `.github/workflows/`); fetches the `Libs/` externals, excludes `CLAUDE.md`/`README.md` and the logo master `Media/bitw_logo.png` from release zips
+- `THIRD_PARTY_LICENSES.txt` — shipped: every bundled third-party component with its license (Ace3 License and LGPL 2.1 in full,
+  LibStub Public Domain, Cabin → `Media/OFL.txt`) and the acknowledgement of BetterBags as the options window's design
+  model. `Media/OFL.txt` — Cabin's SIL Open Font License with the copyright from the font file's own metadata (2010,
+  Impallari/Marini). **Adding or removing a library or bundled asset means updating this file** (and `README.md` →
+  Credits); the packager fetches only the libs' subfolders, so their license files never arrive with them.
 - `BloodInTheWater_Changes.log` — full changelog history; `CHANGELOG.md` — packager-facing mirror of only the current unreleased entry block (see Changelog Workflow below)
 
 Options.lua is a separate Lua chunk — it has no access to BloodInTheWater.lua's
@@ -48,7 +53,7 @@ bundled asset needs an LSM registration **and** a fallback constant.
 `Libs/` is git-ignored (except `embeds.xml`); the packager fills it from the
 `externals:` in `.pkgmeta` (short form = trunk HEAD). For
 local in-game testing, `Libs/` must be filled by hand from the same sources —
-adding a lib means updating both `.pkgmeta` and `Libs/embeds.xml`.
+adding a lib means updating `.pkgmeta`, `Libs/embeds.xml` and `THIRD_PARTY_LICENSES.txt`.
 
 ## WoW Forever
 
@@ -157,7 +162,7 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
 1. **Energy Bar** — Appearance (texture/color, border texture/color/thickness/inset, background color, font size), Layout (size/position)
 2. **Combo Points** — Appearance (per-count colors, font sizes), Layout (position, overflow buffer — hidden on Forever)
 3. **Icons** — shared icon size/typeface/countdown-font-size across all rows
-4. **Debuffs** — Rake/Rip/Moonfire/Faerie Fire (Moonfire hidden on Forever, Faerie Fire hidden on Retail) row layout Label | Show | X | Y (one grid column each) — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty `Label` in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; `UI.Form` has no `disabled`, so the offsets stay editable while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
+4. **Debuffs** — Rake/Rip/Moonfire/Faerie Fire (Moonfire hidden on Forever, Faerie Fire hidden on Retail) row layout Show | Label | X | Y (one grid column each; the Show switch first) — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty `Label` in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; `UI.Form` has no `disabled`, so the offsets stay editable while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
 5. **Proccs** — Clearcasting/Predatory Swiftness position, countdown color, Proc Animation toggle (12.1.5+ `AddAuraShownAnimation`), stack-count text position (Predatory Swiftness and stack text hidden on Forever)
 6. **Cooldowns** — tracked-spells info text; Appearance (show icon, show bar, countdown color, per-spell bar colors, bar texture, border texture/color/thickness/inset, background color); Layout (column position, row spacing, bar width/height/gap, icon-on-right) (Tiger's Fury, Berserk/Incarnation sharing one slot since the talents are mutually exclusive; the tab isn't created at all on Forever, which tracks no cooldowns)
 7. **Profiles** — own tab on AceDB's API: switch (`db:SetProfile`), create (an unknown name in
@@ -165,67 +170,216 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
    character starts on the shared `"Default"` profile; all profiles are available to all characters.
    `DeleteProfile` fires no refresh callback, so that tab calls `Addon:RefreshOptions()` itself.
 
-Plus a Config Mode button in the bottom button bar (bottom right; the header holds the tabs); its label switches
-between "Enable Config Mode" and "Disable Config Mode" (refreshed through `win.onRefresh`).
+Plus a Config Mode button (`Primary` look) in the footer under the page (`win.footer`, right). Its label switches
+between "Enable Config Mode" and "Disable Config Mode", refreshed through `win.onRefresh`. Each page has a
+one-line description under its title (fourth argument of `win:AddTab`).
 
 ## Options window
 
-`UI/Widgets.lua` is an internal UI library written for this addon from Blizzard's own UI elements only —
-templates, mixins, atlases, Blizzard textures; no art of its own and no other addon's assets/code (an earlier
-attempt adapted OneForAll's GPL widgets and art; that must not come back — BitW is "All Rights Reserved").
-Plain addon-owned frames only — no secure templates, so the window can't become protected in combat.
+`UI/Widgets.lua` is an internal UI library with **one fixed look**, modelled on the "Quiet" theme of BetterBags
+Next's settings window:
 
-Every template used was checked in the local `wow-ui-source` copies (Retail live 12.1.5.70688, Forever
-1.60.1.70707, `C:\Users\Ich\Documents\WoW\ThreatPlates\Libraries`). Forever loads the **Mainline** variants
-(`[Family]` = Mainline: its `Blizzard_SharedXML` has only `Mainline/` + `Camelot/` overrides), so the files are
-the same on both clients unless noted:
+- cool grays, flat fills and one-pixel edges;
+- a sidebar with brand, pages and version;
+- a header with the page's title, its description and a close cross;
+- sections as cards with their title in capitals;
+- a footer.
 
-| Element | Template / API | Defined in (both clients) |
-| --- | --- | --- |
-| Window | `ButtonFrameTemplate`, `ButtonFrameTemplate_HideButtonBar`, `SetTitle`, `SetPortraitToAsset` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml/.lua`, `PortraitFrame.lua` |
-| Tabs | `PanelTopTabButtonTemplate` (inherits `PanelTabButtonTemplate`; anchored like `Blizzard_Wardrobe.xml`), `PanelTemplates_SetNumTabs`/`SetTab` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml/.lua` |
-| Scrolling | `ScrollFrameTemplate` (creates a `MinimalScrollBar`, wires the wheel via `ScrollUtil`) | `Blizzard_SharedXML/SecureUIPanelTemplates.xml/.lua`, `Mainline/ScrollDefine.lua` |
-| Slider | `MinimalSliderWithSteppersTemplate` (`Init`, `RegisterCallback(...Event.OnValueChanged)`) | `Blizzard_SharedXML/Shared/Slider/MinimalSlider.xml/.lua` |
-| Drop-down | `WowStyle1DropdownTemplate` (`DropdownButton`), `SetupMenu`, `CreateRadio`, `SetScrollMode`, `AddInitializer`, `SetDefaultText` | `Blizzard_Menu/Mainline/MenuTemplates.xml`, `DropdownButton.lua`, `Menu.lua`, `MenuTemplates.lua` |
-| Checkbox | `UICheckButtonArtTemplate` + own label | `Blizzard_SharedXML/Shared/Button/CheckButtonTemplates.xml` |
-| Buttons | `UIPanelButtonTemplate` | `Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.xml` |
-| Text/value input | `InputBoxTemplate` | `Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.xml` |
-| Color | `ColorSwatchTemplate`, `ColorPickerFrame:SetupColorPickerAndShow` | `Blizzard_SharedXMLBase/ColorSwatch.xml/.lua`, `Blizzard_ColorPickerFrame/Mainline/ColorPickerFrame.lua` |
-| Confirm dialog | `DialogBorderTemplate` (NineSlice layout `Dialog`) | `Blizzard_SharedXML/Shared/Dialog/DialogTemplates.xml`, `Mainline/NineSliceLayouts.lua` |
-| Section divider | atlas `Options_HorizontalDivider` (used by `Blizzard_AddOnList/AddonList.xml`) | — |
-| Settings page | `Settings.RegisterCanvasLayoutCategory`/`RegisterAddOnCategory` | `Blizzard_Settings_Shared/Blizzard_Settings.lua` |
+Only the look is borrowed: no code or art from BetterBags or any other addon, and no dependency on BetterBags. An
+earlier attempt adapted OneForAll's GPL widgets and art; that must not come back — BitW is "All Rights Reserved".
+The variants tried before (Blizzard templates, Aurora skin, BetterBags themes, Foundry) and their lessons are in
+"Rejected options-UI approaches" below.
 
-Choices and their reasons:
+Every widget is built from plain frames and color textures (`SetColorTexture`, `SetGradient`). Even the close
+cross and the drop-down chevron are rotated 1.5 px strokes (`SetRotation`), so the library ships **no art** of its
+own. The brand shows the addon's logo **pixel for pixel**: `opts.logo = { file, sizes }`, set from `LOGO` in
+`Options.lua`. The files are `Media/bitw_logo_<32|40|48|56|64|80|96|128>.png`, made from the TOC's 512 px
+`IconTexture` with Lanczos, the red rim redrawn about 1.6 px wide.
 
-- `UICheckButtonArtTemplate` instead of `UICheckButtonTemplate`: the latter's label is `name="$parentText"`,
-  which leaks one global per checkbox. `ButtonFrameTemplate` does the same for `Bg`, `CloseButton`, `Inset`,
-  `Portrait`, `TitleText` — unavoidable, but they all hang off the window's own name
-  (`BloodInTheWaterOptionsBg`, ...). An unnamed `ButtonFrameTemplate` would likely be worse: `$parent` is
-  understood to fall back to the first named ancestor (`UIParentBg`, ...) — not verified in-game.
-- Own confirm dialog instead of `StaticPopupDialogs`: StaticPopup's frames are shared with Blizzard's own
-  popups and an addon-defined popup taints them; this addon keeps everything it shows addon-owned.
-- `DropdownButtonMixin:OnLoad_Intrinsic` already calls `EnableMouseWheel(false)` (its wheel handler would
-  rotate the selection), and `MinimalSlider` has no wheel script — so the wheel always scrolls the page.
-- The window portrait is the Cat Form spell icon (`C_Spell.GetSpellTexture(768)`), not the addon logo.
-- Forever-only differences in these files are gamepad/focus additions (`FocusFramesInterfaceMixin`,
-  `SmartNavigation`) — the window's `OnShow`/`OnHide` are therefore hooked, never replaced.
+`FitLogo` (on every open) works out how many screen pixels 32 units are (`PixelSize`), picks the closest copy, and
+sizes it to exactly its pixel count, so the logo is never scaled. Two attempts failed in-game:
 
-- `UI.Window` — `ButtonFrameTemplate`, movable by the title bar, strata `HIGH` (Blizzard's `ColorPickerFrame` is
-  `DIALOG` and must open on top), tabs sit on top in the header (right of the portrait), version line and Config Mode button in the bottom button bar (`ButtonFrameTemplate_ShowButtonBar`). Its frame is the addon's only named frame
-  (`BloodInTheWaterOptions`): `UISpecialFrames` needs the name so Escape closes it (and the confirm dialog with
-  it). Tabs build their page on first open; the window reopens on the last tab.
-- `UI.Form` — the AceConfig replacement: `Section(title)` and `Row({controls}, hidden)` on a 4-column grid
-  (`span` = columns). Controls: `Range` (slider + value box; type a value and Enter), `Select` (drop-down,
-  sorted, optional LSM preview), `Color` (opens `ColorPickerFrame:SetupColorPickerAndShow`), `Toggle`,
-  `Label`, `Text`, `Button`, `Input`. Specs keep AceConfig's shape: `name`, `desc` (tooltip), `get`, `set`,
+- the original drawn at 32 units was minified about 10x, lost texels, and its rim broke up;
+- a single 64 px copy is scaled up on large screens (4K at UI scale 1: about 90 px), and it looked pixelated.
+
+**Fonts — chosen per text, not per locale.** Every text is drawn in the bundled **Cabin** (`Media/Cabin.ttf`, the
+addon's default bar font) when Cabin has all its glyphs, otherwise in **WoW's default font**.
+
+- Cabin has only Latin-1 and a little punctuation. `CABIN_GLYPHS` is read from its `cmap`: 226 code points, no
+  Cyrillic, Hangul or Han.
+- WoW's default is built as a `CreateFontFamily` with the members of Blizzard's `SystemFont_Shadow_Med1`
+  (`Blizzard_Fonts_Shared/Shared/Fonts.xml`, identical on Retail and Forever): roman `FRIZQT__`, korean `2002`,
+  simplifiedchinese `ARKai_T`, traditionalchinese `blei00d`, russian `FRIZQT___CYR`. There are two font objects per
+  role: `BloodInTheWaterFont_<role>` and `…_<role>_wow`.
+- `CabinCovers(text)` decodes the UTF-8. The choice is made wherever text is set:
+  - `NewText`'s font strings override `SetText`; `text:SetRole(role)` changes a state's look;
+  - buttons override `SetText` and set all three state fonts, because the button re-applies them;
+  - edit boxes switch on `OnTextChanged`;
+  - the brand (`FitBrand`) does the same.
+- Result: a Cyrillic profile name or a Chinese LSM media name on a German client shows in WoW's font instead of as
+  squares.
+
+From Blizzard it uses only:
+
+- `ColorPickerFrame:SetupColorPickerAndShow` — the one Blizzard window left, a deliberate exception (an own color
+  picker would be a project of its own);
+- WoW's font files for non-Latin text (above).
+
+**No Blizzard UI templates.** With templates, their art has to be hidden by alpha and their scripts keep restyling
+it (`OnButtonStateChanged`, `PanelTemplates_*`, stepper desaturation). Own widgets need none of that.
+
+Plain addon-owned frames only, no secure templates, so the window can't become protected in combat. The drop-down
+list and the confirm dialog are this addon's own frames too: Blizzard's `Menu` frames and StaticPopups are shared
+and pooled, and touching them risks taint.
+
+Globals: the window frame (`BloodInTheWaterOptions`; `UISpecialFrames` needs its name for Escape) and the font
+objects (`BloodInTheWaterFont_<role>`; `CreateFont` needs unique names).
+
+- `C` holds the palette (Quiet's values): body, wash, accent (a light cool gray, Quiet's "gold"), line (edges and
+  knobs at an alpha), text, muted, control fill/hover/pressed, track, danger, sidebar, scrim. Sizes are constants
+  at the top of the file. `FONTS` lists one font role per use, made on first use (`Font(role)`).
+- `UI.Window` — a plain frame of `opts.width × opts.height` (960 × 680). It is movable by dragging any empty spot,
+  and strata `HIGH`, because Blizzard's `ColorPickerFrame` is `DIALOG` and must open on top.
+  - Background: body fill, a wash gradient down from the top (`ADD`), and an edge.
+  - Sidebar (230 px): brand (the addon logo + title, an accent line fading out under it; the title shrinks 17 → 12 px
+    until it fits, `FitBrand` on every open), one nav entry per
+    `AddTab` (indicator bar, selected/hover fill, fonts per state), and the version line at its foot.
+  - Header: page title and description, close cross.
+  - Footer: 52 px with a line above, `win.footer`.
+  - Pages are built on first open; the window reopens on the last page. Escape closes the window, and with it the
+    drop-down list and the confirm dialog.
+- `UI.Form` — the AceConfig replacement: `Section(title)` and `Row({controls}, hidden)` on a 4-column grid inside a
+  card per section (`span` = columns). Specs keep AceConfig's shape: `name`, `desc` (tooltip), `get`, `set`,
   `hidden`, `min`/`max`/`step`/`isPercent`, `hasAlpha`, `values`.
-- Rows always line up on one "control line"; a row or a single control with `hidden()` closes the gap.
-  `Form:Refresh()` re-reads every `get()` and re-runs `hidden()` — on tab show and on `Addon:RefreshOptions()`.
-- Sliders deliberately take no mouse wheel: the pages scroll, and the wheel must scroll the page.
+
+  | Control | Built from | Notes |
+  | --- | --- | --- |
+  | `Range` | `Slider` frame + value box | Thin track filled up to the thumb; type a value and press Enter. No mouse wheel, because the wheel must scroll the page. |
+  | `Select` | own drop-down button | Sorted; optional LSM preview (font or statusbar texture); `placeholder`. |
+  | `Color` | swatch | Opens `ColorPickerFrame`. |
+  | `Toggle` | `CheckButton` drawn as a switch | The knob slides in 0.12 s (`OnUpdate`, ease-out). |
+  | `Button` | own button | `style`: `Plain`/`Primary`/`Danger`. |
+  | `Label`, `Text`, `Input` | own text and edit box | `Text` with `color = UI.HINT` is a muted hint. |
+
+  - Rows line up on one "control line"; a divider separates the rows of a card. A row, a single control, or a
+    whole section whose rows are all hidden leaves no gap.
+  - `Form:Refresh()` re-reads every `get()` and re-runs `hidden()`, on page show and on `Addon:RefreshOptions()`.
+- **Drop-down list** — one shared list of this addon's own. It is a card under the drop-down with up to 12 rows,
+  scrolled with the wheel, opened with the chosen entry in view. A screen-wide catcher (strata
+  `FULLSCREEN_DIALOG`) closes it on any click elsewhere. It also closes when its page or the window hides. It is
+  clamped to the screen, so a drop-down near the bottom keeps its list visible.
+- **Tooltip** — the window's own (`UI.SetTooltip`), not `GameTooltip`, which every addon and Blizzard share and
+  which keeps Blizzard's look. It is a card right of the hovered frame (strata `TOOLTIP`, clamped to the screen),
+  with the title and the description wrapped 280 px wide. It hides on leave and when its frame hides.
+- **Hairlines** — every edge, divider and separator is exactly one screen pixel thick at any UI scale (`Hairline`).
+  The thickness is `768 / physical screen height / effective scale`, Blizzard's `PixelUtil` factor, so it doesn't
+  depend on the deprecated `PixelUtil`. Pixel-grid snapping is turned off on these textures. A UI unit is a
+  fraction of a pixel at most scales, so 1-unit lines blur or vanish. Every hairline is registered and sized again
+  on each window open, so a UI-scale change applies on the next open.
+- **Scroll page** — a `ScrollFrame` with a thin vertical `Slider` as its bar, so the thumb drags natively. The bar
+  widens and lightens under the pointer, uses the accent while dragged, and hides when there is nothing to scroll.
+  The wheel scrolls the page.
+- `UI.Button(parent, text, width, height, style)` — at least 26 px tall. `UI.Confirm(text, onAccept, acceptLabel,
+  danger)` — its own dialog (strata `DIALOG`) with a scrim over the options window. Delete and reset pass
+  `danger`.
 - `Options.lua` helpers: `Value(key, after, spec)` / `Color(tbl, after, spec)` bind a spec to `db.profile`,
   `Offset(list, i, axis, ...)` binds an icon slot's X/Y, `MediaSelect(kind, key, after, spec)` an LSM list.
-- Settings > AddOns gets a small canvas page (`Settings.RegisterCanvasLayoutCategory`) with an "Open Options"
-  button — the options themselves live only in the window. `/bitw` toggles the window.
+- The window opens with `/bitw` (toggle) and from the Addon Compartment. There is deliberately no Settings > AddOns
+  page: an earlier version had one, with only an "Open Options" button, and it was dropped as unnecessary.
+- APIs used: `Texture:SetRotation`, `Texture:SetGradient(orientation, ColorMixin, ColorMixin)`,
+  `Slider:SetObeyStepOnDrag`, `CreateFont`. They are Midnight-engine APIs, so they are on both clients — not yet
+  verified in-game on Forever.
+
+### Rejected options-UI approaches (why the own widgets)
+
+The Ace3 options dialog (AceConfig/AceConfigDialog/AceGUI/AceDBOptions) was replaced in several attempts. All were
+checked only outside the game unless noted, and their branches still exist. Keep these lessons in mind before
+reaching for any of them again:
+
+- **OneForAll look** (`feature/oneforall-options-ui`).
+  - Blizzard templates with their art hidden (`SetAlpha(0)`) and OneForAll's own TGA art on top.
+  - **GPL-3**, so it is incompatible with "All Rights Reserved"; code and art must not come back.
+- **Plain Blizzard templates** (`feature/blizzard-options-ui`, `8bcc585`). This is the base of the current branch.
+  It is the least code, but the look is Blizzard's, and the templates have side effects:
+  - `$parent…` names leak globals: `UICheckButtonTemplate`'s `$parentText`, `ButtonFrameTemplate`'s `Bg`,
+    `CloseButton`, ….
+  - `PanelTemplates_SelectTab` disables the chosen tab.
+  - `MinimalSliderWithSteppers` desaturates its steppers.
+  - `WowStyle1Dropdown`'s `OnButtonStateChanged` resets the text color on every state change.
+  - The drop-down list is Blizzard's pooled `Menu` frame and must not be restyled (taint).
+- **Aurora skin on top** (`feature/aurora-options-ui`). This is the only variant that was in the game, where a bug
+  showed up:
+  - Aurora's button skin writes `tab.isDisabled = true`. `PanelTemplates_UpdateTabs` reads it, so a tab clicked once
+    could never be clicked again. Lesson: a skin can write fields that Blizzard's own code reads.
+  - Aurora's skins aren't idempotent.
+  - Aurora is "All rights reserved"; it may only be called at runtime.
+- **BetterBags theme engines** (`feature/sonata-options-ui`, `49d8233`).
+  - Classic **Sonata**: decorator and element stylers. Most controls had no style, so their look had to be derived
+    and reversed again.
+  - **SonataNext**: theme data drawn with BetterBags' own painters. Themes had to be "baked", because
+    `NextStyle`/`next/controls` read one global theme, BetterBags' own. Never call `ApplyTheme`/`NextStyle:Use`.
+  - Both depend on undocumented internals, and neither could style the drop-down list. BetterBags has two separate
+    theme registries: Sonata for the classic bags, SonataNext for the Next design.
+- **Foundry-1.0 instead of all of Ace3** (`feature/foundry-ui`, `d7326fa`; the UI from the Blizzard-templates
+  variant). Foundry is MIT. Lessons, if dropping Ace3 entirely ever comes back:
+  - `Foundry.DB` has no profile management and no callbacks. BitW implemented them on `db.sv` with AceDB semantics.
+  - A live profile switch rebuilds the DB object, so code must never keep a `local db = Addon.db`.
+  - Foundry strips defaults only from the newest store at logout. Profiles left during the session need their own
+    strip.
+  - The embedded Foundry reads the host's TOC version: an unpackaged checkout is a dev build, and misuse `error`s.
+  - Foundry's Events refuse invalid event names, so client-only events must stay behind their client check.
+  - The library was deleted from the local `Libs/` on 2026-11-21; refetch tag `v1.0.114`.
+
+Ranking that led to the current design:
+
+1. Own widgets: full coverage of every element (drop-down list and tooltip included), no third-party internals, and
+   the most stable API base.
+2. Plain Blizzard templates as the lean fallback.
+
+Theme engines and external skins cost the most and break with other addons' updates.
+
+### Options UI pitfalls
+
+- **Lua**:
+  - `strtrim(s:gsub(...))` passes gsub's match count as `strtrim`'s second argument, the set of characters to trim.
+    Assign the result first, as in `ParseValue`. This bug happened twice.
+  - `tonumber(x, 10)` rejects decimals.
+  - Callbacks defined with `:` inside methods shadow `self`; use fields with plain functions.
+  - A no-wrap FontString truncates silently ("Blood in the Wat…"), so measure long texts in fixed-width places
+    (`GetUnboundedStringWidth`).
+  - Anchor a FontString with matching pairs (`TOPLEFT`+`TOPRIGHT`), never `TOPLEFT`+`RIGHT`.
+- **Color picker**: `ColorPickerFrame:SetupColorPickerAndShow(info)` takes `r`, `g`, `b`, `opacity`, `hasOpacity`,
+  `swatchFunc`, `opacityFunc` and `cancelFunc(previousValues)`. Read the color back with `GetColorRGB()` and
+  `GetColorAlpha()`. It is strata `DIALOG`, so the window must be `HIGH`. It is the same on both clients.
+- **Version line**: an unpackaged checkout still has `@project-version@` in the TOC, so it shows
+  "Development version" (`AddonVersion` in `Options.lua`).
+- **Profiles directly on AceDB**:
+  - creating one is `SetProfile` with an unknown name;
+  - `DeleteProfile` fires no refresh callback;
+  - copy, delete and reset go through `UI.Confirm`.
+- **Images**: a small detailed image with thin lines must be drawn 1:1 (see the logo above). Bilinear filtering that
+  shrinks more than 2x drops texels, and scaling up blurs.
+
+### Verifying the options window without the game
+
+- `luac -p` on every changed file. `luacheck --no-global --no-max-line-length --no-unused-args` must report 0
+  warnings. The IDE's luacheck has no `--no-global` and reports every WoW global; ignore that.
+- A **mocked smoke test**, written per session in the scratchpad (not in the repo).
+  - It loads the real `UI/Widgets.lua` and `Options.lua` with an AceAddon stub and the real `Defaults`, extracted from
+    `BloodInTheWater.lua`.
+  - It opens every page, hovers, clicks and sets every control, opens every drop-down list and picks a row, opens the
+    confirm dialog, then refreshes, closes and reopens the window.
+  - It asserts:
+    - no new globals besides the window and `BloodInTheWaterFont_*`;
+    - `strtrim` never gets a second argument;
+    - `GameTooltip` is never touched;
+    - Cabin is chosen for Latin-1 text and the WoW font family for Cyrillic or Han text.
+- Mock pitfalls (not addon bugs):
+  - Auto-created table keys must be uppercase only, or `ipairs` and `rawget` checks break.
+  - A mock frame starts hidden, but a real one starts shown.
+  - `unpack` is global in WoW, not in Lua 5.4.
+  - A mock texture must know its parent.
+  - A mock only proves the addon's own logic. Layout, look, strata and real API behavior need the game.
 
 ## Combat gating
 
