@@ -73,11 +73,6 @@ local Defaults = {
     -- slots 3/4/6/7 (Moonfire, Faerie Fire, Demoralizing Roar, Bear Form
     -- Faerie Fire) have a toggle; Rake/Rip/Lacerate are always shown.
     debuffEnabled = {true, true, true, true, true, true, true},
-    -- Offset of Lacerate's stack count from the icon's center (px), where it
-    -- replaces the countdown number (see DEBUFF_SLOT_STACKS_AS_COUNTDOWN;
-    -- Options: Debuffs tab, Bear Form).
-    debuffStacksPosX = 0,
-    debuffStacksPosY = 0,
     -- Combo point overflow buffer (Überquellende Macht) — spell ID is
     -- hardcoded (CP_BUFFER_SPELL_ID), not user-configured.
     cpBufferPosX     = 20,    -- X offset from Bar center (px)
@@ -241,8 +236,9 @@ local COOLDOWN_SLOT_FORM = { "cat", "cat", "bear" }
 
 -- Debuff slots that show their stack count in place of the countdown number
 -- (icon center, countdown font and color; the swipe still shows the time):
--- Lacerate, whose stacks matter more than its duration. Positioned by
--- debuffStacksPosX/Y. Blizzard's SetApplicationCount shows the count from 2
+-- Lacerate, whose stacks matter more than its duration. No own offset: the
+-- slot's X/Y offset places the icon, and the main information (countdown, or
+-- these stacks) sits in its center. Blizzard's SetApplicationCount shows the count from 2
 -- stacks up, so a 1-stack Lacerate shows only the swipe.
 local DEBUFF_SLOT_STACKS_AS_COUNTDOWN = { [5] = true }
 
@@ -1258,12 +1254,8 @@ function Addon:ReapplyLiveAuraButtonSettings()
   end
 
   if Bar.debuffContainers then
-    for i, container in ipairs(Bar.debuffContainers) do
-      if DEBUFF_SLOT_STACKS_AS_COUNTDOWN[i] then
-        ReapplyContainer(container, db.debuffNormalColor, db.debuffStacksPosX, db.debuffStacksPosY)
-      else
-        ReapplyContainer(container, db.debuffNormalColor)
-      end
+    for _, container in ipairs(Bar.debuffContainers) do
+      ReapplyContainer(container, db.debuffNormalColor)
     end
   end
   if Bar.buffContainers then
@@ -1350,11 +1342,7 @@ function Addon:CreateDebuffAuraContainers()
     local stacksAsCountdown = DEBUFF_SLOT_STACKS_AS_COUNTDOWN[i]
     container:AddAuraGroup("main", "HARMFUL", {
       initializeFrame = function(auraButton)
-        if stacksAsCountdown then
-          InitializeAuraButton(auraButton, db.debuffNormalColor, db.debuffStacksPosX, db.debuffStacksPosY, false, true)
-        else
-          InitializeAuraButton(auraButton, db.debuffNormalColor)
-        end
+        InitializeAuraButton(auraButton, db.debuffNormalColor, nil, nil, false, stacksAsCountdown)
       end,
       sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.Default,
       sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Normal,
@@ -2086,7 +2074,7 @@ function Addon:UpdatePreviewFrames()
   -- tab) can be tuned without a real target.
   FeedRow(Bar.previewDebuff, DEBUFF_SPELL_IDS, { [5] = 3 }, function(i)
     return IsPreviewForm(DEBUFF_SLOT_FORM[i]) and self:IsDebuffSlotShown(i)
-  end, db.debuffStacksPosX, db.debuffStacksPosY)
+  end)
   -- Clearcasting (slot 1) previews a 2-stack so the Stacks X/Y Offset
   -- option (Proccs tab) can be tuned without needing a real proc up. Not on
   -- Forever: its Clearcasting (Omen of Clarity) never stacks.

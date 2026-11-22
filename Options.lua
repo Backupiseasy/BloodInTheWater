@@ -344,18 +344,9 @@ local function BuildDebuffsTab(parent, width)
   -- Bear Form debuffs are tracked on WoW Forever only; the whole section
   -- hides on Retail, where all its rows are unused.
   f:Section("Bear Form")
+  -- Lacerate shows its stack count in place of the countdown number; its
+  -- offsets place the icon like every other slot's.
   SlotRow(5, "Lacerate")
-  -- Lacerate stacks up to 5; its stack count replaces the countdown number
-  -- (shown from 2 stacks up, the swipe still shows the remaining time).
-  f:Row({
-    f:Label({ text = "" }),
-    f:Label({
-      text = "Lacerate Stacks:",
-      desc = "Lacerate shows its stack count instead of the countdown number (from 2 stacks; the swipe still shows the remaining time). Offset from the icon's center (pixels).",
-    }),
-    f:Range(Value("debuffStacksPosX", function() Addon:UpdateBar() end, { name = "X Offset", min = -30, max = 30, step = 1 })),
-    f:Range(Value("debuffStacksPosY", function() Addon:UpdateBar() end, { name = "Y Offset", min = -30, max = 30, step = 1 })),
-  }, function() return not Addon:IsSlotUsed("debuff", 5) end)
   SlotRow(6, "Demoralizing Roar", true)
   SlotRow(7, "Faerie Fire", true)
   return page
