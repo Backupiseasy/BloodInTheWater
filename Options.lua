@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- Blood in the Water — Options window (internal UI library, UI\Widgets.lua)
+-- Blood in the Water — Options window (built with LibEclipseOptions-1.0)
 -------------------------------------------------------------------------------
 -- Split out of BloodInTheWater.lua for size/maintainability. This file is its
 -- own chunk (separate Lua locals from BloodInTheWater.lua), so it re-fetches
@@ -8,23 +8,39 @@
 -- lives on Addon itself (not a file-local) for the same cross-file-visibility
 -- reason; see BloodInTheWater.lua's own comment on that field. Loaded after
 -- BloodInTheWater.lua (see .toc) so LibStub("AceAddon-3.0"):GetAddon(...)
--- below finds it already registered; the UI library (ns.UI) loads before both.
+-- below finds it already registered; the UI library (Libs\LibEclipseOptions-1.0,
+-- embedded via Libs\embeds.xml) loads before both.
 --
 -- The window is built the first time it opens (Addon:OpenConfig). Each tab is
--- a Form (rows of controls on a 4-column grid, see UI\Widgets.lua): every
+-- a Form (rows of controls on a 4-column grid, see LibEclipseOptions-1.0): every
 -- control reads its value through get() whenever the tab is shown or
 -- Addon:RefreshOptions() runs (profile switch/copy/reset), and writes it
 -- through set().
 
-local _, ns = ...
-local UI = ns.UI
+-- Every text in Cabin (Media/Cabin.ttf, also the bars' default font) while it
+-- has all the text's glyphs, else in WoW's default font. Cabin has only
+-- Latin-1 and a little punctuation — these ranges are read from its cmap
+-- (226 code points, no Cyrillic, Hangul or Han).
+local CABIN_GLYPHS = {
+  { 0x20, 0x7E }, { 0xA1, 0xAE }, { 0xB0, 0xFF }, { 0x131, 0x131 }, { 0x152, 0x153 }, { 0x160, 0x161 },
+  { 0x178, 0x178 }, { 0x17D, 0x17E }, { 0x192, 0x192 }, { 0x237, 0x237 }, { 0x2C6, 0x2C7 }, { 0x2DA, 0x2DA },
+  { 0x2DC, 0x2DC }, { 0x2013, 0x2014 }, { 0x2018, 0x201A }, { 0x201C, 0x201E }, { 0x2020, 0x2022 },
+  { 0x2026, 0x2026 }, { 0x2030, 0x2030 }, { 0x2039, 0x203A }, { 0x2084, 0x2089 }, { 0x20AC, 0x20AC },
+  { 0x2122, 0x2122 },
+}
+
+local UI = LibStub("LibEclipseOptions-1.0"):New({
+  prefix = "BloodInTheWater", -- font objects: BloodInTheWaterFont_<role>
+  font = [[Interface\AddOns\BloodInTheWater\Media\Cabin.ttf]],
+  glyphs = CABIN_GLYPHS,
+})
 local Addon = LibStub("AceAddon-3.0"):GetAddon("BloodInTheWater")
 local LSM = LibStub("LibSharedMedia-3.0", true)
 
 local WINDOW_NAME = "BloodInTheWaterOptions"
 -- Left of the window's title: the logo in several pixel sizes, from
 -- Media/bitw_logo.png (Lanczos, the red rim redrawn ~1.6 px wide). The window
--- draws the one closest to 32 units pixel for pixel (UI\Widgets.lua, FitLogo):
+-- draws the one closest to 32 units pixel for pixel (LibEclipseOptions-1.0, FitLogo):
 -- the 512 px original scaled down, or one copy scaled up, looks jagged.
 local LOGO = {
   file = [[Interface\AddOns\BloodInTheWater\Media\bitw_logo_%d.png]],

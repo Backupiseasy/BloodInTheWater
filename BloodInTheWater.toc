@@ -20,6 +20,5 @@
 
 Libs\embeds.xml
 
-UI\Widgets.lua
 BloodInTheWater.lua
 Options.lua

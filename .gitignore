@@ -20,6 +20,8 @@ desktop.ini
 # Third-party libraries (checked out by the packager via .pkgmeta externals)
 Libs/*
 !Libs/embeds.xml
+# Own library, kept in this repo
+!Libs/LibEclipseOptions-1.0/
 
 # Archives
 *.zip

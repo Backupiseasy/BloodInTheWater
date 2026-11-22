@@ -12,11 +12,13 @@ No build system, no tests, no lint config. Validation is entirely in-game
 
 ## Files
 
-- `BloodInTheWater.toc` — metadata, load order (`Libs\embeds.xml`, then `UI\Widgets.lua`, then `BloodInTheWater.lua`, then `Options.lua`)
-- `UI/Widgets.lua` — internal UI library for the options window (see "Options window" below)
+- `BloodInTheWater.toc` — metadata, load order (`Libs\embeds.xml`, then `BloodInTheWater.lua`, then `Options.lua`)
+- `Libs/LibEclipseOptions-1.0/` — the user's own UI library for the options window (`LibEclipseOptions-1.0.lua`,
+  `lib.xml`), see "Options window" below. **Checked into this repo** (a `.gitignore` exception), embedded via
+  `Libs/embeds.xml`, deliberately **not** a `.pkgmeta` external. Meant to be reused by other addons (Threat Plates).
 - `BloodInTheWater.lua` — addon logic: lifecycle, frame creation, aura rows, events
-- `Options.lua` — the options window built with `UI/Widgets.lua` (`Addon:OpenConfig()`, `Addon:RefreshOptions()`)
-- `Libs/embeds.xml` — include list for the embedded libraries (see Framework); the libs themselves are not checked in
+- `Options.lua` — the options window built with LibEclipseOptions-1.0 (`Addon:OpenConfig()`, `Addon:RefreshOptions()`)
+- `Libs/embeds.xml` — include list for the embedded libraries (see Framework); the third-party libs themselves are not checked in
 - `Media/` — bundled font (`Cabin.ttf`), statusbar texture (`Smooth.tga`), energy bar border (`PlainBorder.tga`), addon logo: `bitw_logo.png` (512 px, the master, not drawn anywhere and left out of release zips by `.pkgmeta`) and its copies `bitw_logo_<32|40|48|56|64|80|96|128>.png` (Lanczos, red rim redrawn ~1.6 px). Every place draws a copy near its pixel size, because bilinear filtering that shrinks more than 2x drops texels and broke the rim (seen in-game): the TOC `IconTexture` uses 40 px (AddOn list, 20x20 units), the Addon Compartment uses 32 px (16x16 units), and the options window picks one pixel for pixel (see "Options window")
 - `.pkgmeta` — packager config (BigWigsMods/packager, used by `.github/workflows/`); fetches the `Libs/` externals, excludes `CLAUDE.md`/`README.md` and the logo master `Media/bitw_logo.png` from release zips
 - `THIRD_PARTY_LICENSES.txt` — shipped: every bundled third-party component with its license (Ace3 License and LGPL 2.1 in full,
@@ -30,9 +32,8 @@ Options.lua is a separate Lua chunk — it has no access to BloodInTheWater.lua'
 `local`s. It re-fetches the addon via `LibStub("AceAddon-3.0"):GetAddon(...)`
 and re-declares `LSM`. Anything BloodInTheWater.lua needs Options.lua to read
 or call must be a field/method on `Addon` (e.g. `Addon.previewModeActive`,
-`Addon:RefreshComboPoints()`), never a bare `local`. The one exception is the
-UI library: `UI/Widgets.lua` puts it on the addon's private namespace table
-(`local _, ns = ...; ns.UI`), which Options.lua reads the same way.
+`Addon:RefreshComboPoints()`), never a bare `local`. The UI library is fetched
+through LibStub: `LibStub("LibEclipseOptions-1.0"):New(cfg)` at the top of Options.lua.
 
 ## Framework
 
@@ -50,7 +51,7 @@ The same files double as fallback (`FALLBACK_FONT_PATH`,
 registered (e.g. the SharedMedia addon that provided it got disabled). A new
 bundled asset needs an LSM registration **and** a fallback constant.
 
-`Libs/` is git-ignored (except `embeds.xml`); the packager fills it from the
+`Libs/` is git-ignored (except `embeds.xml` and the own `LibEclipseOptions-1.0/`); the packager fills it from the
 `externals:` in `.pkgmeta` (short form = trunk HEAD). For
 local in-game testing, `Libs/` must be filled by hand from the same sources —
 adding a lib means updating `.pkgmeta`, `Libs/embeds.xml` and `THIRD_PARTY_LICENSES.txt`.
@@ -152,7 +153,7 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
 
 **Still unverified in-game**:
 
-- The whole options window (`UI/Widgets.lua`, the rewritten `Options.lua`) on both clients — only checked
+- The whole options window (LibEclipseOptions-1.0, the rewritten `Options.lua`) on both clients — only checked
   outside the game (syntax, luacheck, a mocked smoke test building every tab and firing every control).
 - The Retail code paths after the spell-table refactor (`SPELL_SETS.RETAIL`, list-based `includeSpellIDs`) —
   no Retail regression test done yet.
@@ -176,7 +177,8 @@ one-line description under its title (fourth argument of `win:AddTab`).
 
 ## Options window
 
-`UI/Widgets.lua` is an internal UI library with **one fixed look**, modelled on the "Quiet" theme of BetterBags
+**LibEclipseOptions-1.0** (`Libs/LibEclipseOptions-1.0/`) is the user's own UI library, extracted from BitW so other
+addons (Threat Plates) can use it too. It has **one fixed look**, modelled on the "Quiet" theme of BetterBags
 Next's settings window:
 
 - cool grays, flat fills and one-pixel edges;
@@ -189,6 +191,23 @@ Only the look is borrowed: no code or art from BetterBags or any other addon, an
 earlier attempt adapted OneForAll's GPL widgets and art; that must not come back — BitW is "All Rights Reserved".
 The variants tried before (Blizzard templates, Aurora skin, BetterBags themes, Foundry) and their lessons are in
 "Rejected options-UI approaches" below.
+
+**Library shape.** A LibStub library (`MAJOR` `"LibEclipseOptions-1.0"`, `MINOR` an integer; bump it on every
+change, since the highest loaded MINOR wins across all addons embedding it). Its whole body is a factory:
+`lib:New(cfg)` returns an independent instance (`UI`) with its own font objects, tooltip, drop-down list, confirm
+dialog and hairline registry, so two addons never share state. No BitW knowledge inside the library; everything
+host-specific comes in:
+
+- `cfg.prefix` (required) — start of the global font object names (`<prefix>Font_<role>`, `…_wow`);
+- `cfg.font` — font file for every text it can draw (BitW: `Media/Cabin.ttf`); nil = WoW's default font only;
+- `cfg.glyphs` — that font's code points as `{ first, last }` ranges (BitW: `CABIN_GLYPHS` in `Options.lua`);
+  nil = ASCII;
+- `UI.Window(opts)` — `opts.name` (global frame name), `title`, `subtitle`, `logo`, `width`, `height`.
+
+The instance's API is the same as the former internal `UI/Widgets.lua`: `UI.Window`, `UI.FormPage`, `UI.Button`,
+`UI.Confirm`, `UI.HideConfirm`, `UI.SetTooltip`, `UI.HINT`. A host fetches it with
+`LibStub("LibEclipseOptions-1.0"):New({...})` and must load the library before its options code (BitW:
+`Libs/embeds.xml`).
 
 Every widget is built from plain frames and color textures (`SetColorTexture`, `SetGradient`). Even the close
 cross and the drop-down chevron are rotated 1.5 px strokes (`SetRotation`), so the library ships **no art** of its
@@ -205,13 +224,13 @@ sizes it to exactly its pixel count, so the logo is never scaled. Two attempts f
 **Fonts — chosen per text, not per locale.** Every text is drawn in the bundled **Cabin** (`Media/Cabin.ttf`, the
 addon's default bar font) when Cabin has all its glyphs, otherwise in **WoW's default font**.
 
-- Cabin has only Latin-1 and a little punctuation. `CABIN_GLYPHS` is read from its `cmap`: 226 code points, no
-  Cyrillic, Hangul or Han.
+- Cabin has only Latin-1 and a little punctuation. `CABIN_GLYPHS` (in `Options.lua`, passed as `cfg.glyphs`) is
+  read from its `cmap`: 226 code points, no Cyrillic, Hangul or Han.
 - WoW's default is built as a `CreateFontFamily` with the members of Blizzard's `SystemFont_Shadow_Med1`
   (`Blizzard_Fonts_Shared/Shared/Fonts.xml`, identical on Retail and Forever): roman `FRIZQT__`, korean `2002`,
   simplifiedchinese `ARKai_T`, traditionalchinese `blei00d`, russian `FRIZQT___CYR`. There are two font objects per
   role: `BloodInTheWaterFont_<role>` and `…_<role>_wow`.
-- `CabinCovers(text)` decodes the UTF-8. The choice is made wherever text is set:
+- `FontCovers(text)` (in the library) decodes the UTF-8 and checks it against `cfg.glyphs`. The choice is made wherever text is set:
   - `NewText`'s font strings override `SetText`; `text:SetRole(role)` changes a state's look;
   - buttons override `SetText` and set all three state fonts, because the button re-applies them;
   - edit boxes switch on `OnTextChanged`;
@@ -365,7 +384,8 @@ Theme engines and external skins cost the most and break with other addons' upda
 - `luac -p` on every changed file. `luacheck --no-global --no-max-line-length --no-unused-args` must report 0
   warnings. The IDE's luacheck has no `--no-global` and reports every WoW global; ignore that.
 - A **mocked smoke test**, written per session in the scratchpad (not in the repo).
-  - It loads the real `UI/Widgets.lua` and `Options.lua` with an AceAddon stub and the real `Defaults`, extracted from
+  - It loads the real LibStub, `Libs/LibEclipseOptions-1.0/LibEclipseOptions-1.0.lua` (twice: the second load must
+    be a no-op) and `Options.lua` with an AceAddon stub, plus a second library instance without a font, and the real `Defaults`, extracted from
     `BloodInTheWater.lua`.
   - It opens every page, hovers, clicks and sets every control, opens every drop-down list and picks a row, opens the
     confirm dialog, then refreshes, closes and reopens the window.
