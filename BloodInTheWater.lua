@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- Blood in the Water
--- Displays an energy bar for Druids in Cat Form.
+-- Displays a resource bar for Druids: energy in Cat Form, rage in Bear Form.
 -- /bitw  opens the configuration dialog.
 -------------------------------------------------------------------------------
 
@@ -13,19 +13,22 @@ local Defaults = {
     posY   = -220,
     width  = 240,
     height = 28,
-    -- Energy bar fill texture (LibSharedMedia "statusbar" key) and its
+    -- Resource bar fill texture (LibSharedMedia "statusbar" key) and its
     -- border (LibSharedMedia "border" key + edge thickness/inset/color).
     -- "Smooth" is bundled by this addon itself (Media/Smooth.tga, see
     -- ADDON_FOLDER/LSM:Register below), not the SharedMedia data addon.
+    -- The keys keep their old "bar*" names from when it was energy-only, so
+    -- saved profiles carry over.
     barTexture       = "Smooth",
-    barColor         = {0.949, 1, 0.043, 1}, -- energy bar fill color + alpha
-    barFontSize      = 18,              -- energy value number font size (points)
+    barColor         = {0.949, 1, 0.043, 1}, -- fill color + alpha in Cat Form (energy)
+    barRageColor     = {1, 0, 0, 1},         -- fill color + alpha in Bear Form (rage), Blizzard's PowerBarColor["RAGE"]
+    barFontSize      = 18,              -- resource value number font size (points)
     barBorderTexture = "PlainBorder",
     barBorderSize    = 2,                -- edge thickness (px)
     barBorderInset   = 0,                -- offset of the edge from the bar's own outer edge (px)
     barBorderColor   = {0, 0, 0, 0.3},      -- border color + alpha
     barBackgroundColor = {0, 0, 0, 0.3},    -- background panel behind the fill, visible through the border
-    -- Combo point counter text (anchored relative to the energy bar center).
+    -- Combo point counter text (anchored relative to the resource bar center).
     cpPosX     = 0,   -- X offset from Bar center (px)
     cpPosY     = 78,  -- Y offset from Bar center (px)
     cpFontSize = 24,  -- font size (points)
@@ -50,19 +53,31 @@ local Defaults = {
     pandemicColor = {0.498, 1, 0, 1}, -- 7FFF00, chartreuse green
     pandemicStyle = "wow", -- "custom" (plain outset border) or "wow" (Assisted Combat-style ants glow)
     -- Target debuff icons (AuraContainer), 4 fixed, individually positioned
-    -- slots (Offset X/Y each, relative to the energy bar center) — spell IDs
+    -- slots (Offset X/Y each, relative to the resource bar center) — spell IDs
     -- hardcoded, see DEBUFF_SPELL_IDS. Slot 3 (Moonfire) is Retail-only,
     -- slot 4 (Faerie Fire) Forever-only, so both default to the same spot.
+    -- Slots 5-7 are the Bear Form debuffs (Forever-only, see DEBUFF_SLOT_FORM):
+    -- Lacerate on Rake's spot, Demoralizing Roar on Rip's, Faerie Fire on the
+    -- Cat Form Faerie Fire's - only one form's slots show at a time.
     debuffOffsets = {
       {x = -106, y = 38},
       {x = 106,  y = 38},
       {x = 0,    y = 38},
       {x = 0,    y = 38},
+      {x = -106, y = 38},
+      {x = 106,  y = 38},
+      {x = 0,    y = 38},
     },
     debuffNormalColor = {1, 1, 1, 1}, -- countdown text color
     -- per-slot Show toggle (Options: Debuffs tab), see IsDebuffSlotShown. Only
-    -- slots 3/4 (Moonfire, Faerie Fire) have a toggle; Rake/Rip are always shown.
-    debuffEnabled = {true, true, true, true},
+    -- slots 3/4/6/7 (Moonfire, Faerie Fire, Demoralizing Roar, Bear Form
+    -- Faerie Fire) have a toggle; Rake/Rip/Lacerate are always shown.
+    debuffEnabled = {true, true, true, true, true, true, true},
+    -- Offset of Lacerate's stack count from the icon's center (px), where it
+    -- replaces the countdown number (see DEBUFF_SLOT_STACKS_AS_COUNTDOWN;
+    -- Options: Debuffs tab, Bear Form).
+    debuffStacksPosX = 0,
+    debuffStacksPosY = 0,
     -- Combo point overflow buffer (Überquellende Macht) — spell ID is
     -- hardcoded (CP_BUFFER_SPELL_ID), not user-configured.
     cpBufferPosX     = 20,    -- X offset from Bar center (px)
@@ -94,8 +109,8 @@ local Defaults = {
     cooldownBuffIconOnRight = false, -- icon on the right of the bar instead of the left
     cooldownBuffShowIcon    = true,  -- shows the icon (art + cooldown swipe + countdown number) — independent of cooldownBuffShowBar
     cooldownBuffShowBar     = true,  -- shows the fill bar (+ its border and name label) — independent of cooldownBuffShowIcon
-    cooldownBuffBarTexture  = "Smooth", -- fill texture (LibSharedMedia "statusbar" key), independent of the energy bar's own
-    -- Border around the fill bar, same option shape as the Energy Bar's own
+    cooldownBuffBarTexture  = "Smooth", -- fill texture (LibSharedMedia "statusbar" key), independent of the resource bar's own
+    -- Border around the fill bar, same option shape as the Resource Bar's own
     -- (barBorder*) — defaults copied from it, independently configurable
     -- afterward.
     cooldownBuffBarBorderTexture = "PlainBorder",
@@ -110,6 +125,7 @@ local Defaults = {
     cooldownBuffBarColors = {
       {0.98, 0.75, 0.19, 1}, -- Tiger's Fury: icon's gold/yellow fur (FBC030)
       {0.68, 0.25, 0.03, 1}, -- Berserk / Incarnation: icon's darker orange-brown (AD4108)
+      {0.80, 0.20, 0.15, 1}, -- Frenzied Regeneration (Bear Form, Forever-only): icon's red (CC3326)
     },
   }
 }
@@ -163,16 +179,24 @@ Addon.IS_FOREVER = (WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT
 -- each spell applies its own aura under the same ID (Rake/Rip/Faerie Fire
 -- debuffs, Clearcasting buff); Rake has 4 ranks, Rip 6, Faerie Fire 4.
 -- Faerie Fire (Feral) doesn't exist on Forever (Wowhead: not found).
+-- Bear Form (Forever only, slots 5-7 / cooldown slot 3): Lacerate has 5 ranks
+-- with unrelated IDs (Wowhead's tooltip shows no aura for rank 1, 414647;
+-- ranks 2-5 apply their own aura; 33745, the TBC ID, doesn't exist),
+-- Demoralizing Roar has 5 ranks, Frenzied Regeneration only 22842
+-- (22895/22896 don't exist).
 local SPELL_SETS = {
   RETAIL = {
-    debuffs = {{155722}, {1079}, {155625, 164812}, {}}, -- Rake, Rip, Moonfire, (Faerie Fire: Forever-only) (Feral aura 155625 via Lunar Inspiration, not cast ID 8921; 164812 = regular Moonfire DoT when cast without it, outside Cat Form)
+    debuffs = {
+      {155722}, {1079}, {155625, 164812}, {}, -- Rake, Rip, Moonfire, (Faerie Fire: Forever-only) (Feral aura 155625 via Lunar Inspiration, not cast ID 8921; 164812 = regular Moonfire DoT when cast without it, outside Cat Form)
+      {}, {}, {},                             -- Bear Form slots: Forever-only
+    },
     buffs = {{135700}, {69369}, {}},             -- Clearcasting, Predatory Swiftness, (unused)
     -- Berserk and Incarnation: Avatar of Ashamane are a mutually exclusive
     -- talent choice (only one is ever selectable) — share one slot instead
     -- of wasting a second, always-empty one, same reasoning as the Moonfire
     -- dual-ID debuff slot above. See GetActiveCooldownBuffSpellID for how
     -- the bar's name label picks the right one of the two.
-    cooldowns = {{5217}, {106951, 102543}},      -- Tiger's Fury, Berserk/Incarnation
+    cooldowns = {{5217}, {106951, 102543}, {}},  -- Tiger's Fury, Berserk/Incarnation, (Frenzied Regeneration: Forever-only)
     cpBuffer = 405189,                           -- Überquellende Macht (combo point overflow buffer)
   },
   FOREVER = {
@@ -181,9 +205,14 @@ local SPELL_SETS = {
       {1079, 9492, 9493, 9752, 9894, 9896},      -- Rip ranks 1-6
       {},                                        -- Moonfire: not tracked on Forever
       {770, 778, 9749, 9907},                    -- Faerie Fire ranks 1-4
+      {414647, 1328616, 414644, 1235826, 1235827}, -- Bear Form: Lacerate ranks 1-5
+      {99, 1735, 9490, 9747, 9898},              -- Bear Form: Demoralizing Roar ranks 1-5
+      {770, 778, 9749, 9907},                    -- Bear Form: Faerie Fire ranks 1-4
     },
     buffs = {{16870}, {}, {}},                   -- Clearcasting (Omen of Clarity proc)
-    cooldowns = {},                              -- none: Tiger's Fury and Berserk were removed from Forever
+    -- Tiger's Fury and Berserk were removed from Forever; only the Bear Form
+    -- Frenzied Regeneration buff is tracked.
+    cooldowns = {{}, {}, {22842}},
     cpBuffer = nil,                              -- no overflow buffer on Forever
   },
 }
@@ -195,12 +224,41 @@ local function ToSpellSet(ids)
   return set
 end
 
-local NUM_DEBUFF_SLOTS = 4 -- Rake, Rip, Moonfire (Retail-only), Faerie Fire (Forever-only)
+-- Rake, Rip, Moonfire (Retail-only), Faerie Fire (Forever-only), then the Bear
+-- Form slots Lacerate, Demoralizing Roar, Faerie Fire (all Forever-only)
+local NUM_DEBUFF_SLOTS = 7
 local DEBUFF_SPELL_IDS = Spells.debuffs
 local NUM_PLAYER_BUFF_SLOTS = 3 -- matches #PLAYER_BUFF_SPELL_IDS
 local PLAYER_BUFF_SPELL_IDS = Spells.buffs
 local COOLDOWN_BUFF_SPELL_IDS = Spells.cooldowns
 local NUM_COOLDOWN_BUFF_SLOTS = #COOLDOWN_BUFF_SPELL_IDS
+
+-- Form each slot belongs to: a slot only shows in its own form (in combat),
+-- and Config Mode previews the slots of the form you're in (see
+-- IsSlotFormActive). The player-buff (Proccs) row is all Cat Form.
+local DEBUFF_SLOT_FORM   = { "cat", "cat", "cat", "cat", "bear", "bear", "bear" }
+local COOLDOWN_SLOT_FORM = { "cat", "cat", "bear" }
+
+-- Debuff slots that show their stack count in place of the countdown number
+-- (icon center, countdown font and color; the swipe still shows the time):
+-- Lacerate, whose stacks matter more than its duration. Positioned by
+-- debuffStacksPosX/Y. Blizzard's SetApplicationCount shows the count from 2
+-- stacks up, so a 1-stack Lacerate shows only the swipe.
+local DEBUFF_SLOT_STACKS_AS_COUNTDOWN = { [5] = true }
+
+-- Row of each cooldown slot in the vertical stack (0 = top). Counted per
+-- form and over used slots only: the forms never show at the same time, so
+-- each starts at the top, and a client's unused slots leave no gap.
+local COOLDOWN_STACK_ROW = {}
+do
+  local rows = {}
+  for i = 1, NUM_COOLDOWN_BUFF_SLOTS do
+    local form = COOLDOWN_SLOT_FORM[i]
+    rows[form] = rows[form] or 0
+    COOLDOWN_STACK_ROW[i] = rows[form]
+    if #COOLDOWN_BUFF_SPELL_IDS[i] > 0 then rows[form] = rows[form] + 1 end
+  end
+end
 local CP_BUFFER_SPELL_ID = Spells.cpBuffer -- nil when this client has no overflow buffer
 
 -- Precomputed includeSpellIDs sets (AuraContainer candidate filters), one
@@ -251,7 +309,7 @@ end
 
 -- Fixed 2px-per-side outset of a cooldown-buff bar's border frame beyond the
 -- StatusBar it wraps (same "+4 total" convention ApplyBarAppearance's Bar.bg
--- uses for the energy bar) — a named constant since both the border's own
+-- uses for the resource bar) — a named constant since both the border's own
 -- anchor offsets and the default cooldownBuffBarHeight/row-stacking-step math
 -- need to agree on the same number.
 local COOLDOWN_BUFF_BAR_BORDER_OUTSET = 2
@@ -263,6 +321,11 @@ local COOLDOWN_BUFF_BAR_BORDER_OUTSET = 2
 -- string, so it stays correct under any client language; falls back to the
 -- full name unchanged for spells with no colon (Tiger's Fury, Berserk).
 local function ShortSpellName(spellID)
+  -- nil for a slot unused on this client (e.g. Tiger's Fury on Forever):
+  -- AddAuraGroup builds its first buttons right away, running
+  -- initializeFrame -> AttachCooldownBuffBar even for a container that is
+  -- never enabled, and GetSpellName(nil) throws.
+  if not spellID then return "" end
   local name = C_Spell.GetSpellName(spellID)
   if not name then return "" end
   return name:match("^(.-)%s*:") or name
@@ -297,15 +360,59 @@ end
 -- across stance-bar reordering, unlike the positional GetShapeshiftForm()
 -- index (which shifts if not all forms are unlocked/visible).
 local CAT_FORM_ID = 1
+-- GetShapeshiftFormID() values for Bear Form: 5 on both clients (Blizzard's
+-- DRUID_BEAR_FORM / Classic BEAR_FORM). 8 is Dire Bear Form under Classic
+-- rules (Forever) - not yet verified in-game.
+local BEAR_FORM_IDS = { [5] = true, [8] = true }
 
--- True while the Bar and every icon row are allowed to show (besides Config
--- Mode): Cat Form **and** in combat. Combat state comes from the
--- PLAYER_REGEN_* events (Addon.inCombat, see OnCombatStarted/OnCombatEnded)
--- with InCombatLockdown() as the fallback for a /reload mid-combat.
-local function ShouldShowInCombat()
-  return GetShapeshiftFormID() == CAT_FORM_ID and (Addon.inCombat or InCombatLockdown())
+-- UnitPower power types the resource bar shows.
+local POWER_RAGE   = 1
+local POWER_ENERGY = 3
+
+local function IsInCombat()
+  return Addon.inCombat or InCombatLockdown()
 end
-local Bar            -- StatusBar frame (set in CreateEnergyBar)
+
+local function IsBearForm()
+  return BEAR_FORM_IDS[GetShapeshiftFormID()] == true
+end
+
+-- True while the Cat Form-only player-buff (Proccs) row may show (besides
+-- Config Mode): Cat Form **and** in combat. Combat state comes from the
+-- PLAYER_REGEN_* events (Addon.inCombat, see OnCombatStarted/OnCombatEnded)
+-- with InCombatLockdown() as the fallback for a /reload mid-combat. The
+-- debuff and cooldown rows check each slot's own form instead
+-- (IsSlotFormActive + IsInCombat).
+local function ShouldShowInCombat()
+  return GetShapeshiftFormID() == CAT_FORM_ID and IsInCombat()
+end
+
+-- The resource bar shows in Cat Form (energy) and Bear Form (rage), only in
+-- combat. Combo points stay Cat Form only (see OnShapeshift).
+local function ShouldShowResourceBar()
+  return (GetShapeshiftFormID() == CAT_FORM_ID or IsBearForm()) and IsInCombat()
+end
+
+-- True if `form` ("cat" | "bear", see DEBUFF_SLOT_FORM) is the form the
+-- player is in.
+local function IsSlotFormActive(form)
+  if form == "bear" then return IsBearForm() end
+  return GetShapeshiftFormID() == CAT_FORM_ID
+end
+
+-- Config Mode: the form whose slots are previewed - Bear Form's while you're
+-- in it, Cat Form's otherwise (the slots of both forms share positions).
+local function IsPreviewForm(form)
+  return (form == "bear") == IsBearForm()
+end
+
+-- Power type the bar shows right now: rage in Bear Form, energy otherwise
+-- (Cat Form, and Config Mode outside Bear Form).
+local function GetBarPowerType()
+  return IsBearForm() and POWER_RAGE or POWER_ENERGY
+end
+
+local Bar            -- StatusBar frame (set in CreateResourceBar)
 
 -- LibSharedMedia-3.0 (embedded via Libs/embeds.xml, see .toc) is
 -- the single source of the shared Appearance-tab font/typeface — replaces
@@ -423,7 +530,7 @@ end
 -- Builds/rebuilds the border backdrop on one cooldown-buff bar's border
 -- frame (real AuraButton's or the Config Mode preview's — frame-agnostic).
 -- Same "SetBackdrop(nil) then rebuild fresh, reapply border color once more
--- next frame" dance ApplyBarAppearance uses for the energy bar —
+-- next frame" dance ApplyBarAppearance uses for the resource bar —
 -- BackdropTemplateMixin doesn't reliably recompute edgeSize/insets/color in
 -- place, and the color can settle back to full alpha a frame late.
 local function ApplyCooldownBuffBarBorder(barBorder, db)
@@ -492,10 +599,10 @@ function Addon:OnInitialize()
 
   -- Every spell ID (target debuffs, player buffs, cooldown buffs) is
   -- hardcoded per client (SPELL_SETS) — all rows are addon-owned frames,
-  -- never Blizzard's own cooldown/aura viewer frames (see CreateEnergyBar).
+  -- never Blizzard's own cooldown/aura viewer frames (see CreateResourceBar).
 
-  -- Create the energy bar.
-  self:CreateEnergyBar()
+  -- Create the resource bar.
+  self:CreateResourceBar()
 
   -- Register slash command /bitw
   self:RegisterChatCommand("bitw", "OpenConfig")
@@ -614,7 +721,7 @@ end
 -- Frame creation
 -------------------------------------------------------------------------------
 
-function Addon:CreateEnergyBar()
+function Addon:CreateResourceBar()
   local db = self.db.profile
 
   -- Background panel — always exactly Bar's own size (same convention the
@@ -625,7 +732,7 @@ function Addon:CreateEnergyBar()
   -- — confirmed in-game that sharing one frame for both made the Bar
   -- Background Color panel grow/shrink along with the border instead of
   -- staying put.
-  local bg = CreateFrame("Frame", "BiTWEnergyBarBG", UIParent)
+  local bg = CreateFrame("Frame", "BiTWResourceBarBG", UIParent)
   bg:SetFrameStrata("BACKGROUND")
   bg:SetSize(db.width, db.height)
   bg:SetPoint("CENTER", UIParent, "CENTER", db.posX, db.posY)
@@ -639,19 +746,19 @@ function Addon:CreateEnergyBar()
   -- background panel. Parented to bg (not a UIParent sibling) so Show/Hide
   -- on bg cascades to it automatically. BackdropTemplate mixin needed for
   -- SetBackdrop.
-  local border = CreateFrame("Frame", "BiTWEnergyBarBorder", bg, "BackdropTemplate")
+  local border = CreateFrame("Frame", "BiTWResourceBarBorder", bg, "BackdropTemplate")
   border:SetFrameStrata("BACKGROUND")
   local pad = 2 - (db.barBorderInset or 0)
   border:SetSize(math.max(1, db.width + 2 * pad), math.max(1, db.height + 2 * pad))
   border:SetPoint("CENTER", UIParent, "CENTER", db.posX, db.posY)
   bg.border = border
 
-  -- Energy status bar
-  Bar = CreateFrame("StatusBar", "BiTWEnergyBar", UIParent)
+  -- Resource status bar (energy or rage, see GetBarPowerType)
+  Bar = CreateFrame("StatusBar", "BiTWResourceBar", UIParent)
   Bar:SetFrameStrata("LOW")
   Bar:SetSize(db.width, db.height)
   Bar:SetPoint("CENTER", UIParent, "CENTER", db.posX, db.posY)
-  Bar:SetMinMaxValues(0, math.max(1, UnitPowerMax("player", 3)))
+  Bar:SetMinMaxValues(0, math.max(1, UnitPowerMax("player", GetBarPowerType())))
   Bar:SetValue(0)
 
   -- Numeric value centered on the bar
@@ -916,7 +1023,20 @@ end
 -- Stacks/stackText parented to Cooldown for the same z-order reason. The
 -- two are separate implementations (secure AuraButton vs. plain Frame)
 -- kept manually in sync; a change to one's visuals usually belongs on both.
-local function InitializeAuraButton(auraButton, textColor, stacksX, stacksY, withProcBurst)
+-- Anchors a stack-count text: in the icon's bottom-right corner (default), or
+-- with `asCountdown` in the icon's center, where the countdown number would
+-- be — for Lacerate (see DEBUFF_SLOT_STACKS_AS_COUNTDOWN), whose stacks matter
+-- more than its remaining time (the swipe still shows that).
+local function PlaceStacks(fontString, relativeTo, x, y, asCountdown)
+  fontString:ClearAllPoints()
+  if asCountdown then
+    fontString:SetPoint("CENTER", relativeTo, "CENTER", x or 0, y or 0)
+  else
+    fontString:SetPoint("BOTTOMRIGHT", relativeTo, "BOTTOMRIGHT", x or 2, y or -2)
+  end
+end
+
+local function InitializeAuraButton(auraButton, textColor, stacksX, stacksY, withProcBurst, stacksAsCountdown)
   local db = Addon.db.profile
   local iconSize = db.appearanceIconSize
 
@@ -931,7 +1051,9 @@ local function InitializeAuraButton(auraButton, textColor, stacksX, stacksY, wit
 
   auraButton.Cooldown = CreateFrame("Cooldown", nil, auraButton, "CooldownFrameTemplate")
   auraButton.Cooldown:SetAllPoints(auraButton)
-  auraButton.Cooldown:SetHideCountdownNumbers(false)
+  -- Lacerate: the stack count takes the countdown number's place (see
+  -- PlaceStacks); the swipe still shows the remaining time.
+  auraButton.Cooldown:SetHideCountdownNumbers(stacksAsCountdown and true or false)
   -- Blizzard's stock "bling" flash plays on the swipe finishing/resetting —
   -- a debuff refreshed inside its pandemic window does exactly that, so
   -- without this it looked like a leftover thin white/gray border right
@@ -944,7 +1066,8 @@ local function InitializeAuraButton(auraButton, textColor, stacksX, stacksY, wit
   -- level so its own text always draws above the icon; a plain OVERLAY
   -- fontstring parented straight to auraButton was landing behind it.
   auraButton.Stacks = auraButton.Cooldown:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-  auraButton.Stacks:SetPoint("BOTTOMRIGHT", stacksX or 2, stacksY or -2)
+  PlaceStacks(auraButton.Stacks, auraButton, stacksX, stacksY, stacksAsCountdown)
+  auraButton.StacksAsCountdown = stacksAsCountdown
   auraButton:SetApplicationCount(auraButton.Stacks)
 
   -- Pandemic (DoT refresh window) glow. AddPandemicRegion only ever drives
@@ -981,6 +1104,10 @@ local function InitializeAuraButton(auraButton, textColor, stacksX, stacksY, wit
     end
   end
   auraButton.Stacks:SetFont(fontPath, fontSize, "")
+  -- In the countdown's place it also takes the countdown's color.
+  if stacksAsCountdown and textColor then
+    auraButton.Stacks:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4] or 1)
+  end
 
   -- Proc burst (Proccs row only), Patch 12.1.5+: Blizzard plays the group
   -- every time the button turns visible (AddAuraShownAnimation) — i.e. when
@@ -1045,10 +1172,13 @@ function Addon:ReapplyLiveAuraButtonSettings()
           end
         end
         if auraButton.Stacks then
+          local asCountdown = auraButton.StacksAsCountdown
           auraButton.Stacks:SetFont(fontPath, fontSize, "")
+          if asCountdown and textColor then
+            auraButton.Stacks:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4] or 1)
+          end
           if stacksX then
-            auraButton.Stacks:ClearAllPoints()
-            auraButton.Stacks:SetPoint("BOTTOMRIGHT", stacksX, stacksY or -2)
+            PlaceStacks(auraButton.Stacks, auraButton, stacksX, stacksY, asCountdown)
           end
         end
         -- Proc burst size + on/off (Proccs row only, nil elsewhere).
@@ -1128,8 +1258,12 @@ function Addon:ReapplyLiveAuraButtonSettings()
   end
 
   if Bar.debuffContainers then
-    for _, container in ipairs(Bar.debuffContainers) do
-      ReapplyContainer(container, db.debuffNormalColor)
+    for i, container in ipairs(Bar.debuffContainers) do
+      if DEBUFF_SLOT_STACKS_AS_COUNTDOWN[i] then
+        ReapplyContainer(container, db.debuffNormalColor, db.debuffStacksPosX, db.debuffStacksPosY)
+      else
+        ReapplyContainer(container, db.debuffNormalColor)
+      end
     end
   end
   if Bar.buffContainers then
@@ -1167,6 +1301,11 @@ function Addon:ReapplyLiveIconFrameFonts()
     end
     if frame.stackText then
       frame.stackText:SetFont(fontPath, fontSize, "")
+      -- In the countdown's place it takes the countdown's color, same as
+      -- InitializeAuraButton.
+      if frame.stacksAsCountdown and textColor then
+        frame.stackText:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4] or 1)
+      end
     end
   end
 
@@ -1208,9 +1347,14 @@ function Addon:CreateDebuffAuraContainers()
   Bar.debuffContainers = {}
   for i = 1, NUM_DEBUFF_SLOTS do
     local container = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+    local stacksAsCountdown = DEBUFF_SLOT_STACKS_AS_COUNTDOWN[i]
     container:AddAuraGroup("main", "HARMFUL", {
       initializeFrame = function(auraButton)
-        InitializeAuraButton(auraButton, db.debuffNormalColor)
+        if stacksAsCountdown then
+          InitializeAuraButton(auraButton, db.debuffNormalColor, db.debuffStacksPosX, db.debuffStacksPosY, false, true)
+        else
+          InitializeAuraButton(auraButton, db.debuffNormalColor)
+        end
       end,
       sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.Default,
       sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Normal,
@@ -1244,11 +1388,12 @@ function Addon:UpdateDebuffContainerFilters()
     return
   end
 
-  local showRow = ShouldShowInCombat()
+  -- Each slot shows only in its own form (Cat Form or Bear Form), in combat.
+  local inCombat = IsInCombat()
   for i = 1, NUM_DEBUFF_SLOTS do
     local container = Bar.debuffContainers[i]
     if container then
-      if showRow and self:IsDebuffSlotShown(i) then
+      if inCombat and IsSlotFormActive(DEBUFF_SLOT_FORM[i]) and self:IsDebuffSlotShown(i) then
         container:SetUnit("target")
         container:SetAuraGroupFilterString("main", "HARMFUL|PLAYER")
         container:SetAuraGroupCandidateFilters("main", { includeSpellIDs = DEBUFF_SPELL_SETS[i] })
@@ -1264,7 +1409,7 @@ function Addon:UpdateDebuffContainerFilters()
 end
 
 -- Each slot is independently positioned (debuffOffsets[i] = {x, y}, relative
--- to the energy bar's own center) instead of a shared base + computed
+-- to the resource bar's own center) instead of a shared base + computed
 -- spacing — the user can freely arrange all debuff icons anywhere.
 function Addon:RepositionDebuffContainers()
   if not Bar or not Bar.debuffContainers then return end
@@ -1341,7 +1486,7 @@ function Addon:UpdateBuffContainerFilters()
 end
 
 -- Each slot is independently positioned (buffOffsets[i] = {x, y}, relative
--- to the energy bar's own center) — same freeform-per-slot model as
+-- to the resource bar's own center) — same freeform-per-slot model as
 -- RepositionDebuffContainers.
 function Addon:RepositionBuffContainers()
   if not Bar or not Bar.buffContainers then return end
@@ -1445,7 +1590,7 @@ local function AttachCooldownBuffBar(auraButton, spellID, barColor)
 end
 
 -- Creates the fixed single-spell containers, one per COOLDOWN_BUFF_SPELL_IDS
--- slot (2 on Retail, none on Forever, see SPELL_SETS). AuraContainers cannot
+-- slot (3 on both clients, unused ones stay disabled, see SPELL_SETS). AuraContainers cannot
 -- be created during combat — guarded here and retried from OnCombatEnded,
 -- same as CreateDebuffAuraContainers/CreateBuffAuraContainers.
 function Addon:CreateCooldownBuffContainers()
@@ -1487,12 +1632,13 @@ function Addon:UpdateCooldownBuffContainerFilters()
     return
   end
 
-  local showRow = ShouldShowInCombat()
+  -- Each slot shows only in its own form (Cat Form or Bear Form), in combat.
+  local inCombat = IsInCombat()
   for i = 1, NUM_COOLDOWN_BUFF_SLOTS do
     local container = Bar.cooldownBuffContainers[i]
     local ids = COOLDOWN_BUFF_SPELL_IDS[i]
     if container then
-      if showRow and ids and #ids > 0 then
+      if inCombat and IsSlotFormActive(COOLDOWN_SLOT_FORM[i]) and ids and #ids > 0 then
         container:SetUnit("player")
         container:SetAuraGroupFilterString("main", "HELPFUL|PLAYER")
         container:SetAuraGroupCandidateFilters("main", { includeSpellIDs = COOLDOWN_BUFF_SPELL_SETS[i] })
@@ -1521,7 +1667,7 @@ function Addon:RepositionCooldownBuffContainers()
   local step = rowHeight + (db.cooldownBuffSpacing or 4)
   for i, container in ipairs(Bar.cooldownBuffContainers) do
     container:ClearAllPoints()
-    container:SetPoint("TOP", Bar, "BOTTOM", db.cooldownBuffPosX or 0, (db.cooldownBuffPosY or -80) - (i - 1) * step)
+    container:SetPoint("TOP", Bar, "BOTTOM", db.cooldownBuffPosX or 0, (db.cooldownBuffPosY or -80) - COOLDOWN_STACK_ROW[i] * step)
   end
 end
 
@@ -1733,7 +1879,7 @@ end
 -- demo/preview mechanism at all (it only ever shows real data for a real
 -- SetUnit() token), so faking it means bypassing AuraContainer completely
 -- and reusing the same plain Frame+Texture+Cooldown pattern instead. Created
--- once at startup from CreateEnergyBar, hidden until Config Mode is turned
+-- once at startup from CreateResourceBar, hidden until Config Mode is turned
 -- on (not combat-gated — these are plain frames, not AuraContainers, so unlike
 -- CreateDebuffAuraContainers this never needs to wait for combat to end).
 function Addon:CreatePreviewFrames()
@@ -1743,7 +1889,14 @@ function Addon:CreatePreviewFrames()
   local size = db.appearanceIconSize
   Bar.previewDebuff = {}
   for i = 1, NUM_DEBUFF_SLOTS do
-    Bar.previewDebuff[i] = self:CreateIconFrame(UIParent, size)
+    local frame = self:CreateIconFrame(UIParent, size)
+    -- Lacerate: stack count instead of the countdown number, like the real
+    -- icon (see DEBUFF_SLOT_STACKS_AS_COUNTDOWN).
+    if DEBUFF_SLOT_STACKS_AS_COUNTDOWN[i] then
+      frame.stacksAsCountdown = true
+      frame.cooldown:SetHideCountdownNumbers(true)
+    end
+    Bar.previewDebuff[i] = frame
   end
   -- Rake (slot 1) always shows its Pandemic Glow in Config Mode — unlike a
   -- real AuraButton's Shown state, this one isn't secret, so it's just
@@ -1856,7 +2009,7 @@ function Addon:RepositionPreviewFrames()
   local cdStep = math.max(size, (db.cooldownBuffBarHeight or size) + 2 * borderOutset) + (db.cooldownBuffSpacing or 8)
   for i, frame in ipairs(Bar.previewCooldownBuff) do
     frame:ClearAllPoints()
-    frame:SetPoint("TOP", Bar, "BOTTOM", (db.cooldownBuffPosX or 0) + iconCenterOffset, (db.cooldownBuffPosY or -80) - (i - 1) * cdStep)
+    frame:SetPoint("TOP", Bar, "BOTTOM", (db.cooldownBuffPosX or 0) + iconCenterOffset, (db.cooldownBuffPosY or -80) - COOLDOWN_STACK_ROW[i] * cdStep)
   end
 end
 
@@ -1880,7 +2033,10 @@ function Addon:UpdatePreviewFrames()
   -- slot supplies the icon art, later ones are just further ranks of it.
   -- slotShown (optional) = per-slot user toggle; a slot it rejects is hidden
   -- like an unused one.
-  local function FeedRow(frames, spellIDs, stackCounts, slotShown)
+  -- stackCounts (optional) = per-slot dummy stack count, drawn at
+  -- stacksX/stacksY from the icon's bottom-right corner, or from its center
+  -- for a frame showing stacks in place of the countdown (see PlaceStacks).
+  local function FeedRow(frames, spellIDs, stackCounts, slotShown, stacksX, stacksY)
     for i, frame in ipairs(frames) do
       if show then
         local spellID = spellIDs[i] and spellIDs[i][1]
@@ -1907,8 +2063,7 @@ function Addon:UpdatePreviewFrames()
           end
           local stacks = stackCounts and stackCounts[i]
           if stacks and frame.stackText then
-            frame.stackText:ClearAllPoints()
-            frame.stackText:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", db.buffStacksPosX or 2, db.buffStacksPosY or -2)
+            PlaceStacks(frame.stackText, frame, stacksX, stacksY, frame.stacksAsCountdown)
             frame.stackText:SetText(stacks)
             frame.stackText:Show()
           elseif frame.stackText then
@@ -1925,12 +2080,22 @@ function Addon:UpdatePreviewFrames()
     end
   end
 
-  FeedRow(Bar.previewDebuff, DEBUFF_SPELL_IDS, nil, function(i) return self:IsDebuffSlotShown(i) end)
+  -- Only the slots of the previewed form (Bear Form's while in it, Cat
+  -- Form's otherwise) — both forms' slots share positions.
+  -- Lacerate (slot 5) previews a 3-stack so its Stacks X/Y Offset (Debuffs
+  -- tab) can be tuned without a real target.
+  FeedRow(Bar.previewDebuff, DEBUFF_SPELL_IDS, { [5] = 3 }, function(i)
+    return IsPreviewForm(DEBUFF_SLOT_FORM[i]) and self:IsDebuffSlotShown(i)
+  end, db.debuffStacksPosX, db.debuffStacksPosY)
   -- Clearcasting (slot 1) previews a 2-stack so the Stacks X/Y Offset
   -- option (Proccs tab) can be tuned without needing a real proc up. Not on
   -- Forever: its Clearcasting (Omen of Clarity) never stacks.
-  FeedRow(Bar.previewPlayerBuff, PLAYER_BUFF_SPELL_IDS, not Addon.IS_FOREVER and {2} or nil)
-  FeedRow(Bar.previewCooldownBuff, COOLDOWN_BUFF_SPELL_IDS)
+  FeedRow(Bar.previewPlayerBuff, PLAYER_BUFF_SPELL_IDS, not Addon.IS_FOREVER and {2} or nil, function()
+    return IsPreviewForm("cat")
+  end, db.buffStacksPosX, db.buffStacksPosY)
+  FeedRow(Bar.previewCooldownBuff, COOLDOWN_BUFF_SPELL_IDS, nil, function(i)
+    return IsPreviewForm(COOLDOWN_SLOT_FORM[i])
+  end)
 end
 
 -------------------------------------------------------------------------------
@@ -1966,9 +2131,43 @@ end
 -- Bar.bg.border frames — none is an AuraButton, so this is always safe to
 -- call live, no combat gating needed. The border lives on its own frame
 -- (Bar.bg.border, sized a few px larger than Bar — see UpdateBar/
--- CreateEnergyBar for the inset-adjustable padding), separate from the
+-- CreateResourceBar for the inset-adjustable padding), separate from the
 -- fixed-size background panel (Bar.bg itself) so Border Position (Inset)
--- can't distort the background panel — see CreateEnergyBar's comment.
+-- can't distort the background panel — see CreateResourceBar's comment.
+-- Fill color of the current power type: rage color in Bear Form, energy
+-- color otherwise. Also re-run on every form change (OnShapeshift).
+local function ApplyBarColor()
+  if not Bar then return end
+  local db = Addon.db.profile
+  local bc = (GetBarPowerType() == POWER_RAGE) and db.barRageColor or db.barColor
+  Bar:SetStatusBarColor(bc[1], bc[2], bc[3], bc[4] or 1)
+end
+
+-- Shows the current power value (energy or rage, see GetBarPowerType).
+-- Config Mode: a fixed half-full bar instead of the player's real value, so
+-- the fill level stays stable/predictable while positioning (mirrors the
+-- dummy values UpdatePreviewFrames/RefreshComboPointBuffer feed the other
+-- rows).
+--
+-- math.floor only ever runs on the plain Config Mode half-max number, never
+-- on the real (possibly secret) UnitPower value — confirmed in-game that
+-- flooring the merged value threw "attempt to perform numeric conversion on
+-- a secret number value" during a profile reset (ResetProfile ->
+-- OnProfileRefresh -> UpdateBar), a call chain that runs through other
+-- addons' embedded Ace3 libraries and ends up secret-restricted even outside
+-- combat. SetValue/SetText both accept a secret number directly as a C-side
+-- sink; only Lua-side arithmetic on it (like math.floor) is unsafe.
+local function SetBarValue()
+  local powerType = GetBarPowerType()
+  local max = math.max(1, UnitPowerMax("player", powerType))
+  local current = Addon.previewModeActive and math.floor(max / 2) or UnitPower("player", powerType)
+  Bar:SetMinMaxValues(0, max)
+  Bar:SetValue(current)
+  if Bar.text then
+    Bar.text:SetText(current)
+  end
+end
+
 function Addon:ApplyBarAppearance()
   if not Bar or not Bar.bg then return end
 
@@ -1976,8 +2175,7 @@ function Addon:ApplyBarAppearance()
   local barTexturePath = LSM and LSM:Fetch("statusbar", db.barTexture, true)
   Bar:SetStatusBarTexture(barTexturePath or FALLBACK_BAR_TEXTURE_PATH)
 
-  local bc = db.barColor
-  Bar:SetStatusBarColor(bc[1], bc[2], bc[3], bc[4] or 1)
+  ApplyBarColor()
 
   if Bar.bg.bgTex then
     local bgc = db.barBackgroundColor
@@ -2001,7 +2199,7 @@ function Addon:ApplyBarAppearance()
     -- bgFile is set. We never set bgFile on this frame, so an insets table
     -- here would be entirely inert. Border Position (Inset) is instead
     -- implemented by resizing this border frame around Bar (see UpdateBar/
-    -- CreateEnergyBar), independently of the fixed-size Bar.bg panel.
+    -- CreateResourceBar), independently of the fixed-size Bar.bg panel.
     local borderPath = (LSM and LSM:Fetch("border", db.barBorderTexture, true)) or FALLBACK_BORDER_PATH
     border:SetBackdrop({
       edgeFile = borderPath,
@@ -2031,7 +2229,7 @@ function Addon:UpdateBar()
   local db = self.db.profile
 
   -- Background panel: always exactly Bar's own size, never affected by
-  -- the inset below (see CreateEnergyBar's comment).
+  -- the inset below (see CreateResourceBar's comment).
   Bar.bg:ClearAllPoints()
   Bar.bg:SetSize(db.width, db.height)
   Bar.bg:SetPoint("CENTER", UIParent, "CENTER", db.posX, db.posY)
@@ -2079,27 +2277,7 @@ function Addon:UpdateBar()
 
   self:ApplyGlobalFont()
 
-  -- Config Mode: force-show a fixed half-full bar instead of the player's
-  -- real energy, so the fill level stays stable/predictable while
-  -- positioning (mirrors the dummy values UpdatePreviewFrames/
-  -- RefreshComboPointBuffer feed the other rows).
-  --
-  -- math.floor only ever runs on the plain Config Mode half-max number,
-  -- never on the real (possibly secret) UnitPower value below — confirmed
-  -- in-game that flooring the merged value threw "attempt to perform
-  -- numeric conversion on a secret number value" during a profile reset
-  -- (ResetProfile -> OnProfileRefresh -> UpdateBar), a call chain that
-  -- runs through other addons' embedded Ace3 libraries and ends up
-  -- secret-restricted even outside combat. SetValue/SetText both accept a
-  -- secret number directly as a C-side sink; only Lua-side arithmetic on
-  -- it (like math.floor) is unsafe.
-  local max = math.max(1, UnitPowerMax("player", 3))
-  local current = Addon.previewModeActive and math.floor(max / 2) or UnitPower("player", 3)
-  Bar:SetMinMaxValues(0, max)
-  Bar:SetValue(current)
-  if Bar.text then
-    Bar.text:SetText(current)
-  end
+  SetBarValue()
 end
 
 -- Colors the combo point counter via a step ColorCurve, expressed in
@@ -2201,6 +2379,12 @@ local function RefreshComboPointBuffer()
   -- Config Mode: force-show a dummy value so the text can be positioned/
   -- sized without needing a live Overflow Buffer stack (mirrors the dummy
   -- icons UpdatePreviewFrames feeds the debuff/buff rows).
+  -- Combo points are Cat Form only, Config Mode included (see OnShapeshift).
+  if IsBearForm() then
+    Bar.cpBufferText:Hide()
+    return
+  end
+
   if Addon.previewModeActive then
     Bar.cpBufferText:SetText("+3")
     Bar.cpBufferText:Show()
@@ -2224,21 +2408,13 @@ local function RefreshComboPointBuffer()
   end
 end
 
--- Updates only the displayed energy value (no layout rebuild). Config Mode:
--- force-show a fixed half-full bar instead of the player's real energy —
--- see UpdateBar's identical guard.
+-- Updates only the displayed energy/rage value (no layout rebuild), see
+-- SetBarValue.
 local function RefreshValue()
   if not Bar or not Bar:IsShown() then
     return
   end
-
-  local max = math.max(1, UnitPowerMax("player", 3))
-  local current = Addon.previewModeActive and math.floor(max / 2) or UnitPower("player", 3)
-  Bar:SetMinMaxValues(0, max)
-  Bar:SetValue(current)
-  if Bar.text then
-    Bar.text:SetText(current)
-  end
+  SetBarValue()
 end
 
 -------------------------------------------------------------------------------
@@ -2296,10 +2472,16 @@ function Addon:OnShapeshift()
   -- Config Mode force-shows the Bar regardless of shapeshift form or combat
   -- state — the whole point is positioning everything without needing to
   -- actually be in Cat Form or in combat.
-  if ShouldShowInCombat() or Addon.previewModeActive then
+  if ShouldShowResourceBar() or Addon.previewModeActive then
     Bar:Show()
     Bar.bg:Show()
+    ApplyBarColor()
     RefreshValue()
+    -- Combo points are Cat Form only: hidden on the Bear Form rage bar, in
+    -- Config Mode too (it previews the Bear Form layout while in Bear Form).
+    if Bar.cpText then
+      Bar.cpText:SetShown(not IsBearForm())
+    end
     RefreshComboPoints()
     RefreshComboPointBuffer()
   else
@@ -2310,8 +2492,8 @@ function Addon:OnShapeshift()
     end
   end
 
-  -- All four gate themselves on Cat Form + combat (ShouldShowInCombat) and
-  -- Config Mode internally.
+  -- All four gate themselves on form + combat (per slot, see
+  -- IsSlotFormActive/ShouldShowInCombat) and Config Mode internally.
   self:UpdateDebuffContainerFilters()
   self:UpdateBuffContainerFilters()
   self:UpdateCooldownBuffContainerFilters()
@@ -2365,7 +2547,7 @@ end
 -- border/font media, e.g. SharedMedia) do so at their own ADDON_LOADED,
 -- which can run after this addon's (load order depends on .toc name/
 -- dependencies) — so the very first ApplyBarAppearance/ApplyGlobalFont
--- call in CreateEnergyBar can silently fall back to the default texture/
+-- call in CreateResourceBar can silently fall back to the default texture/
 -- font if the user's saved LSM key wasn't registered yet at that point.
 -- PLAYER_ENTERING_WORLD fires once every addon has fully loaded, so
 -- re-applying here picks up the real saved choice instead of the
@@ -2394,23 +2576,18 @@ end
 
 function Addon:OnPowerUpdate(event, unit, powerType)
   if unit ~= "player" then return end
-  if powerType == "ENERGY" then
+  if powerType == "ENERGY" or powerType == "RAGE" then
     RefreshValue()
   elseif powerType == "COMBO_POINTS" then
     RefreshComboPoints()
   end
 end
 
+-- RefreshValue re-reads the max of the power type currently shown.
 function Addon:OnMaxPower(event, unit, powerType)
-  if unit ~= "player" or powerType ~= "ENERGY" then
+  if unit ~= "player" or (powerType ~= "ENERGY" and powerType ~= "RAGE") then
     return
   end
-  if not Bar then
-    return
-  end
-
-  local max = math.max(1, UnitPowerMax("player", 3))
-  Bar:SetMinMaxValues(0, max)
   RefreshValue()
 end
 

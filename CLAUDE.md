@@ -2,8 +2,9 @@
 
 ## What this is
 
-WoW AddOn (Retail `## Interface: 120105` + WoW Forever `16001`, see "WoW Forever" below). Druid-only, Cat Form-only energy
-bar with combo points, target-debuff/player-buff/cooldown-buff icon rows.
+WoW AddOn (Retail `## Interface: 120105` + WoW Forever `16001`, see "WoW Forever" below). Druid-only resource bar
+(energy in Cat Form, rage in Bear Form — see "Combat gating") with combo points, target-debuff/player-buff/cooldown-buff
+icon rows (those Cat Form only).
 Everything is an addon-owned frame or Blizzard's `AuraContainer`/`AuraButton`
 API — never Blizzard's own Cooldown Manager (CDM) frames. Config via `/bitw`.
 
@@ -83,9 +84,19 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
   verified), Clearcasting (16870 — the proc buff; 16864 is the Omen of Clarity talent). Not there:
   Moonfire (not tracked — not used in the Cat Form rotation), Predatory Swiftness, Tiger's Fury and Berserk
   (both abilities were removed from Forever; former IDs 5217 / 417141 no longer tracked), Incarnation, combo
-  point overflow buffer. Forever's `cooldowns` list is empty, so no cooldown container/preview frame exists
-  there (all loops run over `NUM_COOLDOWN_BUFF_SLOTS = 0`) and the whole Cooldowns tab is hidden (not yet
-  verified in-game).
+  point overflow buffer.
+  Bear Form (see "Combat gating"; none of it verified in-game yet): Lacerate (debuff slot 5, ranks 1-5: 414647,
+  1328616, 414644, 1235826, 1235827 — unrelated IDs, so a range scan can't find them, and Wowhead's rank list is
+  rendered by JavaScript, so WebFetch can't read it either; the user supplied them. Wowhead's tooltip shows no aura
+  for rank 1; the TBC ID 33745 doesn't exist. Stacks up to 5, and the stacks matter more than the duration: its icon
+  shows the stack count **instead of** the countdown number (`DEBUFF_SLOT_STACKS_AS_COUNTDOWN`: countdown numbers
+  hidden, stack text in the icon's center with the countdown font size and color, shifted by `debuffStacksPosX/Y`;
+  the swipe still shows the remaining time; the Config Mode preview does the same with a 3-stack).
+  `SetApplicationCount` shows the count only from 2 up (`ApplyApplicationCount`); a 1 would need a `NumericFormatter`
+  in its `formatter` option — not done), Demoralizing Roar (slot 6: 99,
+  1735, 9490, 9747, 9898), Faerie Fire (slot 7, same IDs as slot 4), Frenzied Regeneration (cooldown slot 3, only
+  22842; 22895/22896 don't exist). Forever's cooldown slots 1-2 (Tiger's Fury, Berserk) are empty, so the Cooldowns
+  tab shows only Frenzied Regeneration there.
   All IDs checked against Wowhead Forever: `https://nether.wowhead.com/forever/tooltip/spell/<id>` returns
   JSON whose `buff` field is the aura the spell applies (same ID). Plain `www.wowhead.com` is
   Cloudflare-blocked for scripts.
@@ -160,12 +171,12 @@ check it for `nil` first) and `GetClassicExpansionLevel() == 0` (Vanilla), Inter
 
 ## Options tabs (Options.lua, in order)
 
-1. **Energy Bar** — Appearance (texture/color, border texture/color/thickness/inset, background color, font size), Layout (size/position)
+1. **Resource Bar** (tab id `resource`, formerly "Energy Bar") — Appearance (texture, energy color `barColor`, rage color `barRageColor`, background color, border texture/color/thickness/inset, font size), Layout (size/position). The DB keys keep their `bar*` names so old profiles carry over.
 2. **Combo Points** — Appearance (per-count colors, font sizes), Layout (position, overflow buffer — hidden on Forever)
 3. **Icons** — shared icon size/typeface/countdown-font-size across all rows
-4. **Debuffs** — Rake/Rip/Moonfire/Faerie Fire (Moonfire hidden on Forever, Faerie Fire hidden on Retail) row layout Show | Label | X | Y (one grid column each; the Show switch first) — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty `Label` in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; `UI.Form` has no `disabled`, so the offsets stay editable while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
+4. **Debuffs** — section "Cat Form": Rake/Rip/Moonfire/Faerie Fire; section "Bear Form" (Forever only, hidden on Retail): Lacerate (+ a "Lacerate Stacks" X/Y row)/Demoralizing Roar/Faerie Fire, Show toggle for the last two (rows via `SlotRow` in `BuildDebuffsTab`). Moonfire hidden on Forever, Faerie Fire hidden on Retail. Row layout Show | Label | X | Y (one grid column each; the Show switch first) — Show toggle only for the optional slots Moonfire/Faerie Fire, Rake/Rip always shown with an empty `Label` in that column (`debuffEnabled[i]`, checked via `Addon:IsDebuffSlotShown` for both the real container and the Config Mode preview; `UI.Form` has no `disabled`, so the offsets stay editable while off) + position, countdown color, Pandemic Glow (color + Simple Border/WoW Border style; its 3 widgets hidden on Forever, no pandemic mechanic there)
 5. **Proccs** — Clearcasting/Predatory Swiftness position, countdown color, Proc Animation toggle (12.1.5+ `AddAuraShownAnimation`), stack-count text position (Predatory Swiftness and stack text hidden on Forever)
-6. **Cooldowns** — tracked-spells info text; Appearance (show icon, show bar, countdown color, per-spell bar colors, bar texture, border texture/color/thickness/inset, background color); Layout (column position, row spacing, bar width/height/gap, icon-on-right) (Tiger's Fury, Berserk/Incarnation sharing one slot since the talents are mutually exclusive; the tab isn't created at all on Forever, which tracks no cooldowns)
+6. **Cooldowns** — tracked-spells info text; Appearance (show icon, show bar, countdown color, per-spell bar colors, bar texture, border texture/color/thickness/inset, background color); Layout (column position, row spacing, bar width/height/gap, icon-on-right) (Retail: Tiger's Fury, Berserk/Incarnation sharing one slot since the talents are mutually exclusive; Forever: only Frenzied Regeneration, Bear Form — info text and bar colors follow `Addon:IsSlotUsed`)
 7. **Profiles** — own tab on AceDB's API: switch (`db:SetProfile`), create (an unknown name in
    `SetProfile`), copy from / delete / reset (each behind a confirm popup). `AceDB:New(..., true)` → every
    character starts on the shared `"Default"` profile; all profiles are available to all characters.
@@ -403,12 +414,26 @@ Theme engines and external skins cost the most and break with other addons' upda
 
 ## Combat gating
 
-Bar + every icon row hidden unless **both** in Cat Form (`GetShapeshiftFormID() ==
-CAT_FORM_ID`, `CAT_FORM_ID = 1`) **and** in combat, or Config Mode is on
-(force-shows everything). The condition lives in one place,
-`ShouldShowInCombat()`, used by `Addon:OnShapeshift()` (Bar, combo points) **and**
-the three `Update*ContainerFilters()` (all icon rows) — keep them in sync, don't
-re-derive it per row.
+Everything is hidden unless the player is in the right form **and** in combat, or Config Mode is on. Every slot
+belongs to one form, Cat Form (`GetShapeshiftFormID() == CAT_FORM_ID`, `CAT_FORM_ID = 1`) or Bear Form
+(`IsBearForm()`, `BEAR_FORM_IDS = {5, 8}`: 5 is Bear Form on both clients, Blizzard's `DRUID_BEAR_FORM`; 8 is assumed
+Dire Bear Form on Forever):
+
+- **Resource bar** — both forms (`ShouldShowResourceBar()`, used by `OnShapeshift`): energy in Cat Form, rage in Bear
+  Form (`UnitPower("player", 1)`, color `barRageColor`, default `{1, 0, 0}` = Blizzard's `PowerBarColor["RAGE"]`).
+  `GetBarPowerType()` picks the power type, `ApplyBarColor()`/`SetBarValue()` follow it, `OnShapeshift` re-colors on
+  every form change.
+- **Combo points** (`cpText`, `cpBufferText`) — Cat Form only, set in `OnShapeshift`/`RefreshComboPointBuffer`.
+- **Proccs row** — Cat Form only, `ShouldShowInCombat()` in `UpdateBuffContainerFilters`.
+- **Debuff and cooldown slots** — per slot: `DEBUFF_SLOT_FORM` / `COOLDOWN_SLOT_FORM` name each slot's form, the
+  filters check `IsInCombat() and IsSlotFormActive(form)`. Debuff slots 5-7 (Lacerate, Demoralizing Roar, Faerie
+  Fire) and cooldown slot 3 (Frenzied Regeneration) are Bear Form, Forever-only. Both forms' slots share positions,
+  since only one form is ever shown. The cooldown column stacks per form over used slots only (`COOLDOWN_STACK_ROW`),
+  so each form starts at the top and unused slots leave no gap.
+- **Config Mode** previews the layout of the form you're in (`IsPreviewForm`): Bear Form's slots (bar, no combo points,
+  no procs) while in Bear Form, Cat Form's otherwise.
+
+Keep these checks in their helpers; don't re-derive them per row. The whole Bear Form path is not yet verified in-game.
 
 "In combat" = `Addon.inCombat or InCombatLockdown()`. `Addon.inCombat` is set by
 `Addon:OnCombatStarted()` (`PLAYER_REGEN_DISABLED`) and cleared at the top of
@@ -480,7 +505,7 @@ Registered in `Addon:OnInitialize()`:
 ## Critical WoW API facts
 
 - Druid check: `select(2, UnitClass("player")) == "DRUID"`, top of `OnInitialize`/`OnEnable`.
-- Energy: `UnitPower("player", 3)` / `UnitPowerMax("player", 3)` (talents raise the cap — always read max dynamically). Event: `UNIT_POWER_FREQUENT` for energy/combo point
+- Energy: `UnitPower("player", 3)` / `UnitPowerMax("player", 3)`, rage: power type 1 (talents raise the cap — always read max dynamically). `OnPowerUpdate`/`OnMaxPower` react to `ENERGY` and `RAGE`. Event: `UNIT_POWER_FREQUENT` for energy/combo point
   ticks; `UNIT_POWER_UPDATE` is registered too (same handler) because the Forever target-switch combo point
   reset can arrive only there.
 - AceEvent has no `RegisterUnitEvent` — filter `unit == "player"` inside the handler.

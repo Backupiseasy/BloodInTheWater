@@ -1,10 +1,10 @@
 # Blood in the Water
 
-A Feral Druid addon for Cat Form. It adds its own energy bar, combo points, timers for important debuffs, and icons for key procs and cooldowns, all positioned exactly where you want them. It only shows up in combat while in Cat Form and stays out of the way otherwise.
+A Feral Druid addon for Cat Form. It adds its own resource bar, combo points, timers for important debuffs, and icons for key procs and cooldowns, all positioned exactly where you want them. It only shows up in combat while in Cat Form and stays out of the way otherwise. In Bear Form the resource bar shows your rage, and on WoW Forever you also get timers for your Bear Form debuffs and Frenzied Regeneration.
 
 ## Features
 
-- **Energy bar** for Cat Form
+- **Resource bar** — energy in Cat Form, rage in Bear Form, each with its own color
 - **Combo point display** with a color per combo point count
 - **Debuff timers** for your important DoTs, with a glow when it's time to refresh them early
 - **Proc icons** for procs like Clearcasting
@@ -22,7 +22,7 @@ A Feral Druid addon for Cat Form. It adds its own energy bar, combo points, time
 
 Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the options window. Its pages are listed in the sidebar:
 
-- **Energy Bar** — e.g. bar size, position, and texture
+- **Resource Bar** — e.g. bar size, position, texture, and the energy and rage colors
 - **Combo Points** — e.g. text position, font size, and colors
 - **Icons** — e.g. icon size and font shared by all icons
 - **Debuffs** — e.g. icon positions and the refresh glow

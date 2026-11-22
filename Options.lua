@@ -136,26 +136,29 @@ end
 
 -- ── Tabs ────────────────────────────────────────────────────────────────────
 
-local function BuildEnergyTab(parent, width)
+local function BuildResourceTab(parent, width)
   local page = UI.FormPage(parent, width)
   local f = page.form
 
   f:Section("Appearance")
   f:Row({
     f:Select(MediaSelect("statusbar", "barTexture", UpdateBar, {
-      name = "Bar Texture", desc = "Fill texture of the energy bar (LibSharedMedia)",
+      name = "Bar Texture", desc = "Fill texture of the resource bar (LibSharedMedia)",
     })),
     f:Color(Color(ProfileColor("barColor"), UpdateBar, {
-      name = "Bar Color", desc = "Fill color and opacity of the energy bar", hasAlpha = true,
+      name = "Energy Color", desc = "Fill color and opacity of the bar in Cat Form (energy)", hasAlpha = true,
+    })),
+    f:Color(Color(ProfileColor("barRageColor"), UpdateBar, {
+      name = "Rage Color", desc = "Fill color and opacity of the bar in Bear Form (rage)", hasAlpha = true,
     })),
     f:Color(Color(ProfileColor("barBackgroundColor"), UpdateBar, {
-      name = "Bar Background Color", hasAlpha = true, span = 2,
+      name = "Background Color", hasAlpha = true,
       desc = "Color and opacity of the bar's background panel, behind the fill and visible through the border",
     })),
   })
   f:Row({
     f:Select(MediaSelect("border", "barBorderTexture", UpdateBar, {
-      name = "Border Texture", desc = "Border texture drawn around the energy bar (LibSharedMedia)",
+      name = "Border Texture", desc = "Border texture drawn around the resource bar (LibSharedMedia)",
     })),
     f:Color(Color(ProfileColor("barBorderColor"), UpdateBar, {
       name = "Border Color", desc = "Color and opacity of the border", hasAlpha = true,
@@ -171,7 +174,7 @@ local function BuildEnergyTab(parent, width)
   })
   f:Row({
     f:Range(Value("barFontSize", UpdateBar, {
-      name = "Font Size", desc = "Font size of the energy value number (points)",
+      name = "Font Size", desc = "Font size of the energy or rage value number (points)",
       min = 8, max = 72, step = 1, span = 2,
     })),
   })
@@ -179,10 +182,10 @@ local function BuildEnergyTab(parent, width)
   f:Section("Layout")
   f:Row({
     f:Range(Value("width", UpdateBar, {
-      name = "Width", desc = "Width of the energy bar (pixels)", min = 50, max = 800, step = 1, span = 2,
+      name = "Width", desc = "Width of the resource bar (pixels)", min = 50, max = 800, step = 1, span = 2,
     })),
     f:Range(Value("height", UpdateBar, {
-      name = "Height", desc = "Height of the energy bar (pixels)", min = 10, max = 100, step = 1, span = 2,
+      name = "Height", desc = "Height of the resource bar (pixels)", min = 10, max = 100, step = 1, span = 2,
     })),
   })
   f:Row({
@@ -234,12 +237,12 @@ local function BuildComboPointsTab(parent, width)
 
   f:Section("Layout")
   f:Row({
-    f:Label({ text = "Combo Points:", desc = "Offset from the energy bar center (pixels)" }),
+    f:Label({ text = "Combo Points:", desc = "Offset from the resource bar center (pixels)" }),
     f:Range(Value("cpPosX", UpdateBar, { name = "X Offset", min = -500, max = 500, step = 1 })),
     f:Range(Value("cpPosY", UpdateBar, { name = "Y Offset", min = -300, max = 300, step = 1 })),
   })
   f:Row({
-    f:Label({ text = "Overflow Buffer:", desc = "Offset from the energy bar center (pixels)" }),
+    f:Label({ text = "Overflow Buffer:", desc = "Offset from the resource bar center (pixels)" }),
     f:Range(Value("cpBufferPosX", UpdateBar, { name = "X Offset", min = -500, max = 500, step = 1 })),
     f:Range(Value("cpBufferPosY", UpdateBar, { name = "Y Offset", min = -300, max = 300, step = 1 })),
   }, noBuffer)
@@ -261,7 +264,7 @@ local function BuildIconsTab(parent, width)
   f:Row({
     f:Select(MediaSelect("font", "appearanceFont", UpdateBar, {
       name = "Typeface", span = 2,
-      desc = "One shared typeface for every text string in the addon (energy value, combo points, and every icon's countdown number). Individual per-row fonts are not configurable — this is the only Font setting. Requires LibSharedMedia. Applies live to already-shown icons while out of combat; in combat it applies as soon as combat ends.",
+      desc = "One shared typeface for every text string in the addon (energy/rage value, combo points, and every icon's countdown number). Individual per-row fonts are not configurable — this is the only Font setting. Requires LibSharedMedia. Applies live to already-shown icons while out of combat; in combat it applies as soon as combat ends.",
     })),
     f:Range(Value("appearanceFontScale", UpdateBar, {
       name = "Font Size", min = 0.1, max = 1.0, step = 0.05, isPercent = true, span = 2,
@@ -305,11 +308,10 @@ local function BuildDebuffsTab(parent, width)
     })),
   }, noPandemic)
 
-  f:Section("Layout")
-  local slotDesc = "Offset relative to the energy bar's center (pixels)"
-  -- Row layout: Show | Label | X | Y. Rake/Rip are core to the rotation and
-  -- always shown, so their Show column is an empty label that keeps the
-  -- names and offsets aligned with the optional slots (Moonfire, Faerie Fire).
+  local slotDesc = "Offset relative to the resource bar's center (pixels)"
+  -- Row layout: Show | Label | X | Y. Rake/Rip/Lacerate are core to the
+  -- rotation and always shown, so their Show column is an empty label that
+  -- keeps the names and offsets aligned with the optional slots.
   local function ShowToggle(i, spellName)
     return f:Toggle({
       name = "Show",
@@ -321,32 +323,41 @@ local function BuildDebuffsTab(parent, width)
       end,
     })
   end
+  -- One row per slot; hidden when the slot is unused on this client (see
+  -- Addon:IsSlotUsed): Moonfire on WoW Forever, Faerie Fire and every Bear
+  -- Form slot on Retail.
+  local function SlotRow(i, spellName, optional)
+    f:Row({
+      optional and ShowToggle(i, spellName) or f:Label({ text = "" }),
+      f:Label({ text = spellName .. ":", desc = slotDesc }),
+      f:Range(Offset("debuffOffsets", i, "x", -500, 500)),
+      f:Range(Offset("debuffOffsets", i, "y", -500, 500)),
+    }, function() return not Addon:IsSlotUsed("debuff", i) end)
+  end
+
+  f:Section("Cat Form")
+  SlotRow(1, "Rake")
+  SlotRow(2, "Rip")
+  SlotRow(3, "Moonfire", true)
+  SlotRow(4, "Faerie Fire", true)
+
+  -- Bear Form debuffs are tracked on WoW Forever only; the whole section
+  -- hides on Retail, where all its rows are unused.
+  f:Section("Bear Form")
+  SlotRow(5, "Lacerate")
+  -- Lacerate stacks up to 5; its stack count replaces the countdown number
+  -- (shown from 2 stacks up, the swipe still shows the remaining time).
   f:Row({
     f:Label({ text = "" }),
-    f:Label({ text = "Rake:", desc = slotDesc }),
-    f:Range(Offset("debuffOffsets", 1, "x", -500, 500)),
-    f:Range(Offset("debuffOffsets", 1, "y", -500, 500)),
-  })
-  f:Row({
-    f:Label({ text = "" }),
-    f:Label({ text = "Rip:", desc = slotDesc }),
-    f:Range(Offset("debuffOffsets", 2, "x", -500, 500)),
-    f:Range(Offset("debuffOffsets", 2, "y", -500, 500)),
-  })
-  -- Moonfire isn't tracked on WoW Forever (unused slot, see Addon:IsSlotUsed).
-  f:Row({
-    ShowToggle(3, "Moonfire"),
-    f:Label({ text = "Moonfire:", desc = slotDesc }),
-    f:Range(Offset("debuffOffsets", 3, "x", -500, 500)),
-    f:Range(Offset("debuffOffsets", 3, "y", -500, 500)),
-  }, function() return not Addon:IsSlotUsed("debuff", 3) end)
-  -- Faerie Fire is only tracked on WoW Forever (unused slot on Retail, see Addon:IsSlotUsed).
-  f:Row({
-    ShowToggle(4, "Faerie Fire"),
-    f:Label({ text = "Faerie Fire:", desc = slotDesc }),
-    f:Range(Offset("debuffOffsets", 4, "x", -500, 500)),
-    f:Range(Offset("debuffOffsets", 4, "y", -500, 500)),
-  }, function() return not Addon:IsSlotUsed("debuff", 4) end)
+    f:Label({
+      text = "Lacerate Stacks:",
+      desc = "Lacerate shows its stack count instead of the countdown number (from 2 stacks; the swipe still shows the remaining time). Offset from the icon's center (pixels).",
+    }),
+    f:Range(Value("debuffStacksPosX", function() Addon:UpdateBar() end, { name = "X Offset", min = -30, max = 30, step = 1 })),
+    f:Range(Value("debuffStacksPosY", function() Addon:UpdateBar() end, { name = "Y Offset", min = -30, max = 30, step = 1 })),
+  }, function() return not Addon:IsSlotUsed("debuff", 5) end)
+  SlotRow(6, "Demoralizing Roar", true)
+  SlotRow(7, "Faerie Fire", true)
   return page
 end
 
@@ -371,7 +382,7 @@ local function BuildProccsTab(parent, width)
   })
 
   f:Section("Layout")
-  local slotDesc = "Offset relative to the energy bar's center (pixels)"
+  local slotDesc = "Offset relative to the resource bar's center (pixels)"
   f:Row({
     f:Label({ text = "Clearcasting:", desc = slotDesc }),
     f:Range(Offset("buffOffsets", 1, "x", -500, 500)),
@@ -399,7 +410,9 @@ local function BuildCooldownsTab(parent, width)
   f:Section("Information")
   f:Row({
     f:Text({
-      text = "Tracks Tiger's Fury and Berserk/Incarnation (a talent choice — they share one slot).",
+      text = Addon.IS_FOREVER
+        and "Tracks Frenzied Regeneration in Bear Form."
+        or "Tracks Tiger's Fury and Berserk/Incarnation (a talent choice — they share one slot).",
     }),
   })
 
@@ -426,13 +439,21 @@ local function BuildCooldownsTab(parent, width)
       text = "Bar Colors:",
       desc = "WoW addons can't sample a spell icon's actual pixel data, so these are hand-picked to approximate each icon's most striking color — override either of them if they're off.",
     }),
+    -- Each color only for a slot this client tracks (see Addon:IsSlotUsed):
+    -- Tiger's Fury and Berserk on Retail, Frenzied Regeneration on WoW Forever.
     f:Color(Color(function() return Addon.db.profile.cooldownBuffBarColors[1] end, ReapplyCooldownBars, {
       name = "Tiger's Fury", hasAlpha = true,
+      hidden = function() return not Addon:IsSlotUsed("cooldown", 1) end,
     })),
-    -- Berserk doesn't exist on WoW Forever (no slot, see Addon:IsSlotUsed).
     f:Color(Color(function() return Addon.db.profile.cooldownBuffBarColors[2] end, ReapplyCooldownBars, {
-      name = "Berserk / Incarnation", hasAlpha = true,
+      -- Long names get 2 columns (a 1-column label truncates). Hidden cells
+      -- take no space, so Retail fills 1+1+2 and Forever 1+2 of the 4 columns.
+      name = "Berserk / Incarnation", hasAlpha = true, span = 2,
       hidden = function() return not Addon:IsSlotUsed("cooldown", 2) end,
+    })),
+    f:Color(Color(function() return Addon.db.profile.cooldownBuffBarColors[3] end, ReapplyCooldownBars, {
+      name = "Frenzied Regeneration", hasAlpha = true, span = 2,
+      hidden = function() return not Addon:IsSlotUsed("cooldown", 3) end,
     })),
   })
   f:Row({
@@ -466,11 +487,11 @@ local function BuildCooldownsTab(parent, width)
   f:Row({
     f:Range(Value("cooldownBuffPosX", UpdateBar, {
       name = "X Offset", min = -1000, max = 1000, step = 1,
-      desc = "Horizontal offset of the cooldown-buff icon column from the energy bar center (pixels)",
+      desc = "Horizontal offset of the cooldown-buff icon column from the resource bar center (pixels)",
     })),
     f:Range(Value("cooldownBuffPosY", UpdateBar, {
       name = "Y Offset", min = -600, max = 600, step = 1,
-      desc = "Vertical distance below the energy bar bottom edge (pixels) — top of the vertical stack",
+      desc = "Vertical distance below the resource bar bottom edge (pixels) — top of the vertical stack",
     })),
     f:Range(Value("cooldownBuffSpacing", UpdateBar, {
       name = "Row Spacing", min = 0, max = 25, step = 1,
@@ -579,7 +600,7 @@ end
 
 -- ── Window ──────────────────────────────────────────────────────────────────
 
-local CONFIG_MODE_DESC = "Shows every icon row (debuffs, procs, cooldowns) at its real screen position with real spell art and a random 1-15s dummy countdown, regardless of combat/target/buff state — and force-shows the Bar outside Cat Form and combat too. Real AuraContainers are suppressed while this is on to avoid double icons. Click again to turn it back off when done positioning things. Not saved — always off again after a UI reload/relog."
+local CONFIG_MODE_DESC = "Shows every icon row (debuffs, procs, cooldowns) at its real screen position with real spell art and a random 1-15s dummy countdown, regardless of combat/target/buff state — and force-shows the Bar outside Cat Form and combat too. In Bear Form it shows the Bear Form icons instead of the Cat Form ones. Real AuraContainers are suppressed while this is on to avoid double icons. Click again to turn it back off when done positioning things. Not saved — always off again after a UI reload/relog."
 
 local function AddonVersion()
   local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
@@ -611,15 +632,12 @@ local function CreateOptionsWindow()
     configMode:SetText(Addon.previewModeActive and "Disable Config Mode" or "Enable Config Mode")
   end
 
-  win:AddTab("energy", "Energy Bar", BuildEnergyTab, "The energy bar's look, size and position.")
+  win:AddTab("resource", "Resource Bar", BuildResourceTab, "The bar's look, size and position: energy in Cat Form, rage in Bear Form.")
   win:AddTab("comboPoints", "Combo Points", BuildComboPointsTab, "Colors and placement of the combo point count.")
   win:AddTab("icons", "Icons", BuildIconsTab, "Size and countdown font shared by every icon row.")
   win:AddTab("debuffs", "Debuffs", BuildDebuffsTab, "Your bleeds and debuffs on the target.")
   win:AddTab("proccs", "Proccs", BuildProccsTab, "Proc buffs on you, and their animation.")
-  -- No cooldown is tracked on WoW Forever (Tiger's Fury and Berserk were removed there).
-  if Addon:IsSlotUsed("cooldown", 1) then
-    win:AddTab("cooldowns", "Cooldowns", BuildCooldownsTab, "Cooldown buffs shown as icons with a duration bar.")
-  end
+  win:AddTab("cooldowns", "Cooldowns", BuildCooldownsTab, "Cooldown buffs shown as icons with a duration bar.")
   win:AddTab("profiles", "Profiles", BuildProfilesTab, "Profiles are shared by all your characters.")
   return win
 end
