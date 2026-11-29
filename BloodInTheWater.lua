@@ -98,6 +98,7 @@ local Defaults = {
     cooldownBuffPosY    = 170,  -- Y offset below Bar bottom (px)
     cooldownBuffSpacing = 4,   -- vertical spacing between stacked icons (px)
     cooldownBuffNormalColor = {1, 1, 1, 1}, -- countdown text color
+    cooldownBuffFontSize  = 19, -- spell name font size (points)
     cooldownBuffBarWidth  = 132, -- StatusBar width next to each icon (px)
     cooldownBuffBarHeight = 30,
     cooldownBuffIconGap     = 6,     -- X offset between icon and bar (px)
@@ -502,6 +503,17 @@ local function LayoutCooldownBuffBar(auraButton, barWidth, barHeight, gap, iconO
     barBorder:ClearAllPoints()
     barBorder:SetPoint("TOPLEFT", bar, "TOPLEFT", -outset, outset)
   end
+end
+
+-- Applies font and width to one bar's spell name (real AuraButton's or the
+-- Config Mode preview's). A fixed width without word wrap makes the client cut
+-- a name that doesn't fit and end it in "...". The width is computed from the
+-- setting, never read back off the bar (see LayoutCooldownBuffBar).
+local COOLDOWN_BUFF_NAME_PADDING = 3
+local function ApplyCooldownBuffName(nameFS, fontPath, db)
+  nameFS:SetFont(fontPath, db.cooldownBuffFontSize, "")
+  nameFS:SetWordWrap(false)
+  nameFS:SetWidth(math.max(1, db.cooldownBuffBarWidth - 2 * COOLDOWN_BUFF_NAME_PADDING))
 end
 
 -- Shows/hides one cooldown-buff AuraButton's icon half (art + cooldown swipe
@@ -1230,7 +1242,7 @@ function Addon:ReapplyLiveAuraButtonSettings()
             end
           end
           if auraButton.BarName then
-            auraButton.BarName:SetFont(fontPath, fontSize, "")
+            ApplyCooldownBuffName(auraButton.BarName, fontPath, db)
             -- Catches a talent swap (Berserk <-> Incarnation) that happened
             -- while out of combat — the label is plain addon-owned text,
             -- only ever set here and at creation, never auto-updated by
@@ -1530,7 +1542,6 @@ end
 -- InitializeAuraButton.
 local function AttachCooldownBuffBar(auraButton, spellID, barColor)
   local db = Addon.db.profile
-  local iconSize = db.appearanceIconSize
   local barWidth, barHeight = db.cooldownBuffBarWidth, db.cooldownBuffBarHeight
   local gap, iconOnRight = db.cooldownBuffIconGap or 2, db.cooldownBuffIconOnRight
 
@@ -1559,11 +1570,10 @@ local function AttachCooldownBuffBar(auraButton, spellID, barColor)
   -- lifetime (one container per spell), so this is set once here, never
   -- re-read per update like the old polling version had to.
   local nameFS = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-  nameFS:SetPoint("LEFT", bar, "LEFT", 3, 0)
+  nameFS:SetPoint("LEFT", bar, "LEFT", COOLDOWN_BUFF_NAME_PADDING, 0)
   nameFS:SetJustifyH("LEFT")
   local fontPath = GetAppearanceFontPath(db.appearanceFont)
-  local fontSize = math.max(6, math.floor(iconSize * (db.appearanceFontScale or 0.5)))
-  nameFS:SetFont(fontPath, fontSize, "")
+  ApplyCooldownBuffName(nameFS, fontPath, db)
   nameFS:SetText(ShortSpellName(spellID))
   auraButton.BarName = nameFS
 
@@ -1729,7 +1739,7 @@ function Addon:CreatePreviewCooldownBuffFrame(parent, iconSize, barWidth, barHei
   frame.barBg = barBg
 
   local nameFS = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-  nameFS:SetPoint("LEFT", bar, "LEFT", 3, 0)
+  nameFS:SetPoint("LEFT", bar, "LEFT", COOLDOWN_BUFF_NAME_PADDING, 0)
   nameFS:SetJustifyH("LEFT")
   frame.nameFS = nameFS
 
@@ -1743,7 +1753,7 @@ function Addon:CreatePreviewCooldownBuffFrame(parent, iconSize, barWidth, barHei
       countdownFS:SetTextColor(tc[1], tc[2], tc[3], tc[4] or 1)
     end
   end
-  nameFS:SetFont(fontPath, fontSize, "")
+  ApplyCooldownBuffName(nameFS, fontPath, db)
 
   frame:Hide()
   return frame
@@ -1798,7 +1808,7 @@ function Addon:ReapplyPreviewCooldownBuffBarSettings()
       end
     end
     if frame.nameFS then
-      frame.nameFS:SetFont(fontPath, fontSize, "")
+      ApplyCooldownBuffName(frame.nameFS, fontPath, db)
     end
   end
 end

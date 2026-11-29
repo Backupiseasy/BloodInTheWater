@@ -426,6 +426,13 @@ local function BuildCooldownsTab(parent, width)
     })),
   })
   f:Row({
+    f:Label({ text = "Spell Name:" }),
+    f:Range(Value("cooldownBuffFontSize", ReapplyCooldownBars, {
+      name = "Font Size", min = 6, max = 40, step = 1, span = 2,
+      desc = "Font size of the spell name on each fill bar (points). A name that doesn't fit into the bar is cut off with \"...\".",
+    })),
+  })
+  f:Row({
     f:Label({
       text = "Bar Colors:",
       desc = "WoW addons can't sample a spell icon's actual pixel data, so these are hand-picked to approximate each icon's most striking color — override either of them if they're off.",
