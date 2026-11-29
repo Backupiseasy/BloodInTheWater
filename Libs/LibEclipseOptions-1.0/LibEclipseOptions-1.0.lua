@@ -4,8 +4,10 @@
 -- One fixed look, modelled on the "Quiet" theme of BetterBags Next's settings
 -- window: cool grays, flat fills with one-pixel edges, a sidebar with the
 -- pages, a header with the page's title, sections as cards, small flat
--- controls (switches, thin sliders, a drop-down with its own list). Only the
--- look is borrowed — no code or art from BetterBags (or any other addon).
+-- controls (switches, thin sliders, a drop-down with its own list). The
+-- look and the color palette are adapted from BetterBags (MIT License,
+-- Copyright (c) 2023 Antonio Lobato), no art is. Its license is in
+-- LICENSE-BetterBags.txt, which must ship with this library.
 --
 -- Every widget is built here from plain frames and color textures; even the
 -- close cross and the drop-down chevron are rotated lines, so the library
@@ -43,7 +45,7 @@
 -- Escape) and the font objects (CreateFont needs unique names), named by the
 -- host through cfg.prefix and opts.name.
 
-local MAJOR, MINOR = "LibEclipseOptions-1.0", 1
+local MAJOR, MINOR = "LibEclipseOptions-1.0", 2
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 

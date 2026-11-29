@@ -23,8 +23,9 @@ No build system, no tests, no lint config. Validation is entirely in-game
 - `Media/` — bundled font (`Cabin.ttf`), statusbar texture (`Smooth.tga`), energy bar border (`PlainBorder.tga`), addon logo: `bitw_logo.png` (512 px, the master, not drawn anywhere and left out of release zips by `.pkgmeta`) and its copies `bitw_logo_<32|40|48|56|64|80|96|128>.png` (Lanczos, red rim redrawn ~1.6 px). Every place draws a copy near its pixel size, because bilinear filtering that shrinks more than 2x drops texels and broke the rim (seen in-game): the TOC `IconTexture` uses 40 px (AddOn list, 20x20 units), the Addon Compartment uses 32 px (16x16 units), and the options window picks one pixel for pixel (see "Options window")
 - `.pkgmeta` — packager config (BigWigsMods/packager, used by `.github/workflows/`); fetches the `Libs/` externals, excludes `CLAUDE.md`/`README.md` and the logo master `Media/bitw_logo.png` from release zips
 - `THIRD_PARTY_LICENSES.txt` — shipped: every bundled third-party component with its license (Ace3 License and LGPL 2.1 in full,
-  LibStub Public Domain, Cabin → `Media/OFL.txt`) and the acknowledgement of BetterBags as the options window's design
-  model. `Media/OFL.txt` — Cabin's SIL Open Font License with the copyright from the font file's own metadata (2010,
+  LibStub Public Domain, Cabin → `Media/OFL.txt`, BetterBags MIT in full, because the options window's look and color
+  palette are adapted from its "Quiet" theme). `Libs/LibEclipseOptions-1.0/LICENSE-BetterBags.txt` repeats the MIT
+  notice and must stay with the library wherever it is copied (e.g. Threat Plates). `Media/OFL.txt` — Cabin's SIL Open Font License with the copyright from the font file's own metadata (2010,
   Impallari/Marini). **Adding or removing a library or bundled asset means updating this file** (and `README.md` →
   Credits); the packager fetches only the libs' subfolders, so their license files never arrive with them.
 - `BloodInTheWater_Changes.log` — full changelog history; `CHANGELOG.md` — packager-facing mirror of only the current unreleased entry block (see Changelog Workflow below)
@@ -199,7 +200,10 @@ Next's settings window:
 - sections as cards with their title in capitals;
 - a footer.
 
-Only the look is borrowed: no code or art from BetterBags or any other addon, and no dependency on BetterBags. An
+The look and the color palette (12 values of `C`, identical to `sonata/themes/next/quiet.lua`) are adapted from
+BetterBags under its MIT License, so its copyright notice and license text must ship (`THIRD_PARTY_LICENSES.txt`,
+`LICENSE-BetterBags.txt` in the library). The widgets are own code: copy no BetterBags art, and there is no dependency
+on BetterBags. An
 earlier attempt adapted OneForAll's GPL widgets and art; that must not come back — BitW is "All Rights Reserved".
 The variants tried before (Blizzard templates, Aurora skin, BetterBags themes, Foundry) and their lessons are in
 "Rejected options-UI approaches" below.
