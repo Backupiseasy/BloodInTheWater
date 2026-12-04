@@ -7,11 +7,13 @@
 
 ## Title: Blood in the Water
 ## Version: @project-version@
-## Notes: A Feral Druid addon for Cat Form that adds an energy bar, combo points, timers for important debuffs, and icons for key procs and cooldowns
+## Notes: A Feral Druid addon for Cat Form that adds a resource bar, combo points, timers for important debuffs, and icons for key procs and cooldowns
 ## Author: Backupzzz
 
 ## SavedVariables: BloodInTheWaterDB
-## IconTexture: Interface\AddOns\BloodInTheWater\Media\bitw_logo.png
+# The AddOn list draws the icon 20x20 units (20-56 px): a 40 px copy, so bilinear
+# filtering never shrinks it more than 2x (the 512 px original lost its rim that way).
+## IconTexture: Interface\AddOns\BloodInTheWater\Media\bitw_logo_40.png
 ## Category: Combat
 
 ## X-Curse-Project-ID: 1698812

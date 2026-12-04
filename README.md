@@ -1,40 +1,39 @@
 # Blood in the Water
 
-A Feral Druid addon for Cat Form. It adds its own energy bar, combo points, timers for important debuffs, and icons for key procs and cooldowns, all positioned exactly where you want them. It only shows up in combat while in Cat Form and stays out of the way otherwise.
+A Feral Druid addon for Cat Form. It adds its own resource bar, combo points, timers for important debuffs, and icons for key procs and cooldowns, all positioned exactly where you want them. It only shows up in combat while in Cat Form and stays out of the way otherwise. On WoW Forever, where Feral isn't split into separate cat and bear specializations, it also covers Bear Form.
 
 ## Features
 
-- **Energy bar** for Cat Form
+- **Resource bar** showing your energy or rage, each with its own color
 - **Combo point display** with a color per combo point count
-- **Debuff timers** for your important DoTs, with a glow when it's time to refresh them early
-- **Proc icons** for procs like Clearcasting
-- **Cooldown icons with a fill bar** for cooldowns like Tiger's Fury and Berserk
-- Shown only in combat while in Cat Form, hidden automatically otherwise — no manual toggling needed
+- **Debuff timers** for your important DoTs and debuffs, with a glow when it's time to refresh DoTs early (Retail); on WoW Forever also for your Bear Form debuffs, with Lacerate showing its stack count instead of the remaining time
+- **Proc icons** for procs like Clearcasting, with an optional proc animation
+- **Cooldown icons with a fill bar** for cooldowns like Tiger's Fury and Berserk (Retail) or Frenzied Regeneration in Bear Form (WoW Forever)
+- Shown only in combat while in Cat Form (on WoW Forever also in Bear Form), hidden automatically otherwise
 
 ## More
 
 - **Config Mode** — shows everything at once with the real spell icons and dummy timers, so you can position it all without a target or active buffs
 - **Custom look** — pick your own bar texture, border, and font; the addon's own ones are used again automatically if yours is no longer available
 - **Profiles** — settings are saved in profiles that all of your characters can share, switch, copy, and reset
-- Nothing else to install
 
 ## Configuration
 
-Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the configuration dialog.
+Type `/bitw` or click the addon's entry in the Addon Compartment (the addon menu at the minimap) to open the options window. Its pages are listed in the sidebar:
 
-- **Energy Bar tab** — e.g. bar size, position, and texture
-- **Combo Points tab** — e.g. text position, font size, and colors
-- **Icons tab** — e.g. icon size and font shared by all icons
-- **Debuffs tab** — e.g. icon positions and the refresh glow
-- **Proccs tab** — e.g. icon positions and countdown color
-- **Cooldowns tab** — e.g. fill bar color and texture, icon/bar visibility, position and spacing
-- **Profiles tab** — manage your profiles
-- **Enable / Disable Config Mode** button (top of the dialog) — preview everything at once for positioning
+- **Resource Bar** — e.g. bar size, position, texture, and the energy and rage colors
+- **Combo Points** — e.g. text position, font size, and colors
+- **Icons** — e.g. icon size and font shared by all icons
+- **Debuffs** — e.g. icon positions, which optional debuffs to show, and the refresh glow
+- **Proccs** — e.g. icon positions, countdown color and proc animation
+- **Cooldowns** — e.g. fill bar color and texture, icon/bar visibility, position and spacing
+- **Profiles** — manage your profiles
+- **Enable / Disable Config Mode** button (bottom right, under each page) — preview everything at once for positioning for your current form
 
 ## Known limitations
 
-- Druid-only, Cat Form-only — by design, not a bug
-- Supports Retail and WoW Forever. On WoW Forever Rake, Rip, Faerie Fire and Clearcasting are tracked; Moonfire, Predatory Swiftness, Tiger's Fury, Berserk, Incarnation, the combo point overflow buffer, the refresh glow and the Clearcasting stack count don't exist there
+- Supports Retail and WoW Forever; which spells are tracked differs between the two
+- The combo point overflow buffer, the refresh glow and the Clearcasting stack count are Retail-only
 
 ## Feedback & Issues
 
@@ -43,6 +42,11 @@ Comments are disabled on the CurseForge project page. Please use GitHub instead:
 - [Issues](https://github.com/Backupiseasy/BloodInTheWater/issues) — bug reports and feature requests
 - [Discussions](https://github.com/Backupiseasy/BloodInTheWater/discussions) — questions, ideas, and general feedback
 
+## Credits
+
+- The look and color palette of the options window are adapted from the "Quiet" theme of [BetterBags](https://github.com/Cidan/BetterBags), used under the MIT License.
+- Bundled: [Ace3](https://www.wowace.com/projects/ace3) (AceAddon, AceEvent, AceConsole, AceDB, CallbackHandler), [LibSharedMedia-3.0](https://www.wowace.com/projects/libsharedmedia-3-0), LibStub, and the [Cabin](https://github.com/impallari/Cabin) font.
+
 ## License
 
-All Rights Reserved.
+All Rights Reserved. The bundled third-party components keep their own licenses, listed in `THIRD_PARTY_LICENSES.txt` (Cabin: `Media/OFL.txt`).
